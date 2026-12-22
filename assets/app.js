@@ -1221,11 +1221,13 @@
       const dBtn = document.getElementById('demo-toggle-btn');
       const dTxt = document.getElementById('demo-toggle-text');
       if (demoCnt > 0) {
-        dBtn.className = 'btn-danger shrink-0 !px-3 !py-1.5 text-xs';
-        dTxt.textContent = `ডেমো মুছুন (${demoCnt})`;
+        dBtn.className = 'btn-danger hdr-demo-btn shrink-0';
+        dBtn.setAttribute('title', `ডেমো ডাটা মুছুন (${demoCnt})`);
+        dTxt.textContent = `মুছুন (${demoCnt})`;
       } else {
-        dBtn.className = 'btn-amber shrink-0 !px-3 !py-1.5 text-xs';
-        dTxt.textContent = 'ডেমো লোড';
+        dBtn.className = 'btn-amber hdr-demo-btn shrink-0';
+        dBtn.setAttribute('title', 'ডেমো ডাটা লোড করুন');
+        dTxt.textContent = 'ডেমো ডাটা';
       }
       document.getElementById('db-footer-counts').textContent = `শিক্ষার্থী: ${studentData.length} • শিক্ষক: ${teacherData.length}`;
       const cs = document.getElementById('cnt-st'); if (cs) cs.textContent = studentData.length;

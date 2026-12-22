@@ -24,10 +24,10 @@
     :root {
       --font-bn: 'Hind Siliguri', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
       --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-      --badge-safe-bottom: 108px;
+      --badge-safe-bottom: 16px;
     }
     @media (max-width: 768px) {
-      :root { --badge-safe-bottom: 132px; }
+      :root { --badge-safe-bottom: 12px; }
     }
     html {
       scroll-padding-bottom: calc(var(--badge-safe-bottom) + 20px);
@@ -391,21 +391,23 @@ tbody tr:hover { background: color-mix(in srgb, var(--accent-teal) 5%, transpare
 .pres-long { display: none; }
 .hdr-icon-btn { padding: 0.44rem !important; min-width: 34px; height: 34px; flex-shrink: 0; }
 .hdr-pill-btn { padding: 0.36rem 0.62rem !important; height: 34px; font-size: 11px !important; line-height: 1.1; white-space: nowrap; flex-shrink: 0; }
-.hdr-demo-btn { padding: 0.38rem 0.68rem !important; height: 34px; font-size: 11px !important; white-space: nowrap; flex-shrink: 0; }
+.hdr-demo-btn { padding: 0 0.62rem !important; height: 34px; font-size: 10.5px !important; line-height: 1.1; white-space: nowrap; flex-shrink: 0; border-radius: 0.65rem; font-weight: 700; }
 @media (max-width: 639px) {
-  #user-pill { max-width: 108px; }
+  .app-header { padding: 8px 10px; }
+  #user-pill { max-width: 98px; }
   .seg-wrap.hdr-seg { flex: 1 1 auto; min-width: 0; justify-content: stretch; padding: 2px; overflow: hidden; }
-  .seg-wrap.hdr-seg .seg-btn { flex: 1 1 auto; min-width: 0; padding: 0.3rem 0.35rem; font-size: 11px; text-align: center; }
-  .hdr-demo-btn { padding: 0.34rem 0.56rem !important; }
-  .hdr-pill-btn { padding: 0.32rem 0.5rem !important; }
+  .seg-wrap.hdr-seg .seg-btn { flex: 1 1 auto; min-width: 0; padding: 0.3rem 0.28rem; font-size: 10.5px; text-align: center; }
+  .hdr-demo-btn { padding: 0 0.48rem !important; height: 32px; font-size: 10px !important; }
+  .hdr-pill-btn { padding: 0.32rem 0.48rem !important; height: 32px; }
 }
 @media (max-width: 520px) {
-  .hdr-demo-label { display: none; }
-  .hdr-demo-btn { min-width: 36px; padding: 0.34rem 0.48rem !important; }
+  .hdr-demo-label { display: inline; }
+  .hdr-demo-btn { padding: 0 0.45rem !important; }
 }
 @media (max-width: 360px) {
-  #user-pill { max-width: 90px; }
-  .seg-wrap.hdr-seg .seg-btn { font-size: 10.5px; padding: 0.28rem 0.22rem; }
+  #user-pill { max-width: 82px; }
+  .seg-wrap.hdr-seg .seg-btn { font-size: 10px; padding: 0.28rem 0.18rem; }
+  .hdr-demo-btn { padding: 0 0.4rem !important; font-size: 9.5px !important; }
 }
 @media (min-width: 640px) {
   .pres-short { display: none; }
@@ -784,23 +786,43 @@ tbody tr:hover { background: color-mix(in srgb, var(--accent-teal) 5%, transpare
       margin-bottom: 20px;
     }
 
-    /* View Clearance & Safe Bottom Spacer */
+    /* View Clearance & Compact Footer */
     main.main-content {
       padding-bottom: calc(var(--badge-safe-bottom) + env(safe-area-inset-bottom, 0px));
     }
     .view-pane {
-      padding-bottom: 32px;
+      padding-bottom: 8px;
     }
     .modal-body-scroll {
       padding-bottom: calc(var(--badge-safe-bottom) + env(safe-area-inset-bottom, 0px));
     }
     .bottom-safe-spacer {
-      height: 84px;
-      width: 100%;
-      flex-shrink: 0;
+      display: none;
+      height: 0;
     }
-    @media (max-width: 768px) {
-      .bottom-safe-spacer { height: 100px; }
+    .app-footer {
+      margin-top: 12px;
+      padding: 14px 8px 6px;
+      text-align: center;
+      border-top: 1px solid var(--border);
+    }
+    .app-footer-meta {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+      line-height: 1.45;
+    }
+    .app-footer-credit {
+      margin-top: 4px;
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+      letter-spacing: 0.03em;
+      font-family: var(--font-mono);
+    }
+    .app-footer-credit span {
+      color: var(--accent-teal);
+      font-weight: 700;
     }
 
     /* Toast (Positioned near TOP to stay clear of bottom-right floating badge) */
@@ -1051,9 +1073,8 @@ tbody tr:hover { background: color-mix(in srgb, var(--accent-teal) 5%, transpare
                 <button class="seg-btn" data-scope="student" onclick="setScope('student')">শিক্ষার্থী</button>
                 <button class="seg-btn" data-scope="teacher" onclick="setScope('teacher')">শিক্ষক</button>
               </div>
-              <button id="demo-toggle-btn" onclick="toggleDemoData()" class="btn-amber hdr-demo-btn" aria-label="ডেমো ডাটা লোড বা মুছুন">
-                <i data-lucide="sparkles" class="w-3.5 h-3.5 shrink-0"></i>
-                <span id="demo-toggle-text" class="hdr-demo-label">ডেমো লোড</span>
+              <button id="demo-toggle-btn" onclick="toggleDemoData()" class="btn-amber hdr-demo-btn" aria-label="ডেমো ডাটা লোড বা মুছুন" title="ডেমো ডাটা লোড করুন">
+                <span id="demo-toggle-text" class="hdr-demo-label">ডেমো ডাটা</span>
               </button>
             </div>
           </div>
@@ -1295,11 +1316,11 @@ tbody tr:hover { background: color-mix(in srgb, var(--accent-teal) 5%, transpare
           </div>
         </section>
 
-        <!-- Minimal Footer & Dedicated Safe-Bottom Spacer -->
-        <footer class="pt-6 pb-2 text-center text-[11px] font-semibold text-[var(--text-muted)] border-t border-[var(--border)]">
-          BMEPAP v6.0 · দাখিল মাদ্রাসা গবেষণা পোর্টাল
+        <!-- Minimal Footer -->
+        <footer class="app-footer">
+          <div class="app-footer-meta">BMEPAP v6.0 · দাখিল মাদ্রাসা গবেষণা পোর্টাল</div>
+          <div class="app-footer-credit">Developed by <span>@KOBIR</span></div>
         </footer>
-        <div class="bottom-safe-spacer" aria-hidden="true"></div>
 
       </main>
     </div>
