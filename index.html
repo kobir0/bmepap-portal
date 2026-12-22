@@ -24,10 +24,10 @@
     :root {
       --font-bn: 'Hind Siliguri', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
       --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-      --badge-safe-bottom: 108px;
+      --badge-safe-bottom: 64px;
     }
     @media (max-width: 768px) {
-      :root { --badge-safe-bottom: 132px; }
+      :root { --badge-safe-bottom: 64px; }
     }
     html {
       scroll-padding-bottom: calc(var(--badge-safe-bottom) + 20px);
@@ -791,18 +791,14 @@ tbody tr:hover { background: color-mix(in srgb, var(--accent-teal) 5%, transpare
       padding-bottom: calc(var(--badge-safe-bottom) + env(safe-area-inset-bottom, 0px));
     }
     .view-pane {
-      padding-bottom: 32px;
+      padding-bottom: 10px;
     }
     .modal-body-scroll {
       padding-bottom: calc(var(--badge-safe-bottom) + env(safe-area-inset-bottom, 0px));
     }
     .bottom-safe-spacer {
-      height: 84px;
-      width: 100%;
-      flex-shrink: 0;
-    }
-    @media (max-width: 768px) {
-      .bottom-safe-spacer { height: 100px; }
+      display: none;
+      height: 0;
     }
     .app-footer {
       margin-top: 12px;
@@ -1323,12 +1319,11 @@ tbody tr:hover { background: color-mix(in srgb, var(--accent-teal) 5%, transpare
           </div>
         </section>
 
-        <!-- Minimal Footer & Dedicated Safe-Bottom Spacer -->
+        <!-- Minimal Footer (64px measured bottom clearance for Netlify badge) -->
         <footer class="app-footer">
           <div class="app-footer-meta">BMEPAP v6.0 · দাখিল মাদ্রাসা গবেষণা পোর্টাল</div>
           <div class="app-footer-credit">Developed by <span>@KOBIR</span></div>
         </footer>
-        <div class="bottom-safe-spacer" aria-hidden="true"></div>
 
       </main>
     </div>
