@@ -360,6 +360,8 @@ tbody tr:hover { background: color-mix(in srgb, var(--accent-teal) 5%, transpare
 
 .th-field-sel { width: 100%; max-width: 100%; }
 @media (min-width: 640px) { .th-field-sel { width: auto; min-width: 240px; max-width: 420px; } }
+.th-add-row { display: grid; grid-template-columns: 1fr; gap: 8px; align-items: center; }
+@media (min-width: 720px) { .th-add-row { grid-template-columns: 220px minmax(0, 1fr) auto; } }
 
 .rec-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; }
 .rec-filters .rec-search { grid-column: span 2 / span 2; }
@@ -1169,9 +1171,9 @@ tbody tr:hover { background: color-mix(in srgb, var(--accent-teal) 5%, transpare
               <select id="th-field" class="field-select th-field-sel" onchange="renderThematic()"></select>
             </div>
 
-            <div class="card-subtle p-3.5 flex flex-col sm:flex-row gap-2">
-              <input id="th-new-name" class="field-input sm:w-56" placeholder="নতুন থিমের নাম" />
-              <input id="th-new-keys" class="field-input flex-1" placeholder="কিওয়ার্ড (কমা দিয়ে, যেমন: বই,লাইব্রেরি,পড়া)" />
+            <div class="card-subtle p-3.5 th-add-row">
+              <input id="th-new-name" class="field-input" placeholder="নতুন থিমের নাম" />
+              <input id="th-new-keys" class="field-input" placeholder="কিওয়ার্ড (কমা দিয়ে, যেমন: বই,লাইব্রেরি,পড়া)" />
               <button onclick="addCustomTheme()" class="btn-primary shrink-0">থিম যোগ করুন</button>
             </div>
 
