@@ -1,0 +1,20 @@
+{
+  "name": "bmepap-portal",
+  "version": "6.0.0",
+  "private": true,
+  "description": "BMEPAP Dakhil Madrasa research portal (offline-first PWA + Google Sheets live sync)",
+  "scripts": {
+    "vendor": "node scripts/vendor.mjs",
+    "icons": "node scripts/build-icons.mjs",
+    "css": "node scripts/build-css.mjs",
+    "build": "npm run vendor && npm run icons && npm run css"
+  },
+  "devDependencies": {
+    "@fontsource/hind-siliguri": "^5.0.0",
+    "@fontsource/jetbrains-mono": "^5.0.0",
+    "chart.js": "4.4.3",
+    "lucide-static": "0.469.0",
+    "tailwindcss": "^4.0.0",
+    "xlsx": "0.18.5"
+  }
+}

@@ -1,0 +1,8 @@
+node_modules/
+.DS_Store
+Thumbs.db
+*.log
+.env
+.env.local
+Project_Fix_Enhancement_and_Deployment_Guide.md
+Project_Fix_Enhancement_and_Deployment_Guide.pdf

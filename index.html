@@ -1,0 +1,1325 @@
+<!DOCTYPE html>
+<html lang="bn" data-theme="dark" data-mode="color">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>দাখিল মাদ্রাসা গবেষণা পোর্টাল (BMEPAP)</title>
+  <!-- Google Fonts: Hind Siliguri, Plus Jakarta Sans, JetBrains Mono -->
+  <link rel="preload" href="assets/fonts/hind-siliguri-bengali-400-normal.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="assets/fonts.css" />
+  <meta name="description" content="দাখিল মাদ্রাসা গবেষণা জরিপের অফলাইন-সক্ষম ডাটা সংগ্রহ ও বিশ্লেষণ পোর্টাল" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#061316" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="BMEPAP" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <script>try{var c=JSON.parse(localStorage.getItem("bmepap_settings_v2")||"{}"),h=document.documentElement;if(c.theme==="light")h.setAttribute("data-theme","light");if(c.mono===true)h.setAttribute("data-mode","mono")}catch(e){}</script>
+  <link rel="stylesheet" href="assets/tailwind.css" />
+  <!-- Icons (6 KB) and Chart.js are local + deferred; Excel library (880 KB) loads only when you export/import. -->
+  <script src="assets/icons.js" defer></script>
+  <script src="assets/vendor/chart.umd.js" defer></script>
+  <style>
+    :root {
+      --font-bn: 'Hind Siliguri', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+      --badge-safe-bottom: 108px;
+    }
+    @media (max-width: 768px) {
+      :root { --badge-safe-bottom: 132px; }
+    }
+    html {
+      scroll-padding-bottom: calc(var(--badge-safe-bottom) + 20px);
+      scroll-padding-top: 124px;
+    }
+
+    /* =====================================================================
+       দুটি মোড × দুটি থিম = ৪টি ভ্যারিয়েবল-সেট।
+       html[data-mode="color" | "mono"]  (Active/Deactive Monochrome বাটন)
+       html[data-theme="dark" | "light"] (সূর্য/চাঁদ বাটন)
+       ===================================================================== */
+
+    /* ---------- COLORFUL · DARK (Executive Obsidian-Slate + Emerald) ---------- */
+    html[data-mode="color"][data-theme="dark"] {
+      --bg-base: linear-gradient(160deg, #070C10 0%, #0A1318 48%, #0D1820 100%);
+      --bg-sidebar: #091116; --bg-header: rgba(9, 17, 22, 0.90);
+      --bg-card: rgba(14, 24, 30, 0.94); --bg-card-solid: #0E181E;
+      --bg-subtle: rgba(22, 38, 46, 0.72); --bg-input: #081014;
+      --border: rgba(148, 197, 200, 0.14); --border-strong: rgba(45, 212, 191, 0.36);
+      --card-edge: rgba(148, 197, 200, 0.13); --card-edge-sub: rgba(148, 197, 200, 0.10);
+      --text-primary: #F1F7F6; --text-secondary: #9CB4B6; --text-muted: #6C868B;
+      --accent-teal: #2DD4BF; --accent-amber: #F59E0B; --on-accent: #041311;
+      --sel-bg: rgba(20, 184, 166, 0.16); --tint-soft: rgba(20, 184, 166, 0.12);
+      --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 12px 28px -18px rgba(0, 0, 0, 0.75);
+      --shadow-hover: 0 0 0 1px rgba(45, 212, 191, 0.28), 0 16px 32px -18px rgba(20, 184, 166, 0.32);
+      --hero-bg: linear-gradient(135deg, rgba(13, 148, 136, 0.20) 0%, #0E1920 55%, rgba(245, 158, 11, 0.10) 100%);
+      --hero-border: rgba(45, 212, 191, 0.24);
+      --shadow-hero: 0 18px 42px -24px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      --act-bg: linear-gradient(135deg, #0D9488 0%, #14B8A6 100%); --act-fg: #FFFFFF;
+      --act-border: 1px solid rgba(255, 255, 255, 0.14); --act-shadow: 0 6px 16px -6px rgba(20, 184, 166, 0.55);
+      --amb-bg: linear-gradient(135deg, #D97706 0%, #F59E0B 100%); --amb-fg: #1C1103;
+      --amb-border: 1px solid rgba(255, 255, 255, 0.12);
+      --danger-bg: rgba(244, 63, 94, 0.14); --danger-fg: #FDA4AF; --danger-border: 1px solid rgba(244, 63, 94, 0.36);
+      --pill-act-bg: linear-gradient(135deg, #D97706, #F59E0B); --pill-act-fg: #1C1103; --pill-act-border: #F59E0B;
+      --pill-act-shadow: 0 4px 12px -4px rgba(245, 158, 11, 0.55);
+      --nav-act-bg: rgba(20, 184, 166, 0.14); --nav-act-fg: #5EEAD4;
+      --nav-act-shadow: inset 3px 0 0 #2DD4BF;
+      --stepnum-bg: rgba(148, 163, 184, 0.18); --stepnum-act-bg: rgba(255, 255, 255, 0.24); --stepnum-act-fg: #FFFFFF;
+      --missing-edge: #F43F5E; --missing-bg: rgba(244, 63, 94, 0.08);
+      --warn-border: 1px solid rgba(245, 158, 11, 0.40); --warn-bg: rgba(245, 158, 11, 0.10);
+      --pill-on-bg: rgba(16, 185, 129, 0.16); --pill-on-fg: #34D399;
+      --pill-off-bg: rgba(245, 158, 11, 0.16); --pill-off-fg: #FBBF24; --pill-off-border: 1px solid transparent;
+      --err-border: 1px solid rgba(244, 63, 94, 0.48); --err-bg: rgba(244, 63, 94, 0.10); --err-link: #FB7185; --err-ring: rgba(244, 63, 94, 0.55);
+      --logo-bg: linear-gradient(135deg, #0D9488 0%, #2DD4BF 100%); --logo-fg: #041311;
+      --logo-shadow: 0 8px 20px -8px rgba(45, 212, 191, 0.65);
+      --dot-ok: #10B981; --dot-warn: #F59E0B; --dot-err: #F43F5E;
+      --st-synced: #34D399; --st-pending: #FBBF24; --st-local: #A78BFA; --st-off: #94A3B8;
+      --bloom-1: rgba(20, 184, 166, 0.10); --bloom-2: rgba(14, 165, 233, 0.07); --bloom-3: rgba(245, 158, 11, 0.06);
+      --bloom-4: rgba(16, 185, 129, 0.06); --bloom-5: rgba(56, 189, 248, 0.04); --dot-color: rgba(148, 197, 200, 0.06);
+      --grid-line: rgba(148, 197, 200, 0.03);
+      --title-grad: linear-gradient(90deg, #FFFFFF 0%, #99F6E4 65%, #FCD34D 100%);
+      --scroll: rgba(45, 212, 191, 0.38);
+    }
+    /* ---------- COLORFUL · LIGHT (Crisp SaaS Ivory + Deep Teal) ---------- */
+    html[data-mode="color"][data-theme="light"] {
+      --bg-base: #F3F6F7;
+      --bg-sidebar: #FFFFFF; --bg-header: rgba(255, 255, 255, 0.92);
+      --bg-card: #FFFFFF; --bg-card-solid: #FFFFFF;
+      --bg-subtle: #F1F5F6; --bg-input: #FFFFFF;
+      --border: #DCE6E7; --border-strong: #99D5CE;
+      --card-edge: #E0E8EA; --card-edge-sub: #E4ECEE;
+      --text-primary: #0F1F21; --text-secondary: #435B60; --text-muted: #6A8085;
+      --accent-teal: #0F766E; --accent-amber: #B45309; --on-accent: #FFFFFF;
+      --sel-bg: rgba(13, 148, 136, 0.12); --tint-soft: rgba(13, 148, 136, 0.09);
+      --shadow-card: 0 1px 2px rgba(15, 31, 33, 0.04), 0 8px 22px -14px rgba(15, 31, 33, 0.10);
+      --shadow-hover: 0 0 0 1px rgba(15, 118, 110, 0.22), 0 14px 28px -16px rgba(15, 118, 110, 0.22);
+      --hero-bg: linear-gradient(135deg, #FFFFFF 0%, #EFFAF8 60%, #FEF8EE 100%);
+      --hero-border: #C5E5E1;
+      --shadow-hero: 0 12px 28px -18px rgba(15, 118, 110, 0.18), inset 0 1px 0 #FFFFFF;
+      --act-bg: linear-gradient(135deg, #0F766E 0%, #0D9488 100%); --act-fg: #FFFFFF;
+      --act-border: 1px solid rgba(255, 255, 255, 0.2); --act-shadow: 0 6px 14px -6px rgba(15, 118, 110, 0.48);
+      --amb-bg: linear-gradient(135deg, #D97706 0%, #F59E0B 100%); --amb-fg: #1C1103;
+      --amb-border: 1px solid rgba(255, 255, 255, 0.3);
+      --danger-bg: #FFF1F2; --danger-fg: #BE123C; --danger-border: 1px solid #FECDD3;
+      --pill-act-bg: linear-gradient(135deg, #D97706, #F59E0B); --pill-act-fg: #1C1103; --pill-act-border: #F59E0B;
+      --pill-act-shadow: 0 4px 12px -4px rgba(245, 158, 11, 0.48);
+      --nav-act-bg: #ECFDF9; --nav-act-fg: #0F766E;
+      --nav-act-shadow: inset 3px 0 0 #0F766E;
+      --stepnum-bg: #E2ECEE; --stepnum-act-bg: rgba(255, 255, 255, 0.28); --stepnum-act-fg: #FFFFFF;
+      --missing-edge: #E11D48; --missing-bg: #FFF1F2;
+      --warn-border: 1px solid #FCD34D; --warn-bg: #FFFBEB;
+      --pill-on-bg: #ECFDF5; --pill-on-fg: #047857;
+      --pill-off-bg: #FFFBEB; --pill-off-fg: #B45309; --pill-off-border: 1px solid #FDE68A;
+      --err-border: 1px solid #FDA4AF; --err-bg: #FFF1F2; --err-link: #BE123C; --err-ring: rgba(225, 29, 72, 0.45);
+      --logo-bg: linear-gradient(135deg, #0F766E 0%, #14B8A6 100%); --logo-fg: #FFFFFF;
+      --logo-shadow: 0 6px 16px -6px rgba(15, 118, 110, 0.50);
+      --dot-ok: #059669; --dot-warn: #D97706; --dot-err: #E11D48;
+      --st-synced: #047857; --st-pending: #B45309; --st-local: #6D28D9; --st-off: #64748B;
+      --bloom-1: rgba(20, 184, 166, 0.05); --bloom-2: rgba(14, 165, 233, 0.04); --bloom-3: rgba(245, 158, 11, 0.03);
+      --bloom-4: rgba(16, 185, 129, 0.03); --bloom-5: transparent; --dot-color: rgba(15, 118, 110, 0.04);
+      --grid-line: rgba(15, 118, 110, 0.025);
+      --title-grad: linear-gradient(90deg, #0F1F21 0%, #0F766E 70%, #B45309 100%);
+      --scroll: rgba(15, 118, 110, 0.35);
+    }
+    /* ---------- MONOCHROME · DARK (কালো পেজ, সাদা কালি) ---------- */
+    html[data-mode="mono"][data-theme="dark"] {
+      --bg-base: #000000; --bg-sidebar: #000000; --bg-header: rgba(0, 0, 0, 0.94);
+      --bg-card: #0A0A0A; --bg-card-solid: #0A0A0A; --bg-subtle: #151515; --bg-input: #000000;
+      --border: rgba(255, 255, 255, 0.18); --border-strong: rgba(255, 255, 255, 0.5);
+      --card-edge: rgba(255, 255, 255, 0.18); --card-edge-sub: rgba(255, 255, 255, 0.18);
+      --text-primary: #FFFFFF; --text-secondary: #BDBDBD; --text-muted: #8C8C8C;
+      --accent-teal: #FFFFFF; --accent-amber: #D2D2D2; --on-accent: #000000;
+      --sel-bg: rgba(255, 255, 255, 0.14); --tint-soft: #151515;
+      --shadow-card: none; --shadow-hover: none; --hero-bg: #0A0A0A; --hero-border: rgba(255, 255, 255, 0.5); --shadow-hero: none;
+      --act-bg: #FFFFFF; --act-fg: #000000; --act-border: 1px solid #FFFFFF; --act-shadow: none;
+      --amb-bg: transparent; --amb-fg: #FFFFFF; --amb-border: 1.5px solid #FFFFFF;
+      --danger-bg: transparent; --danger-fg: #FFFFFF; --danger-border: 1.5px dashed rgba(255, 255, 255, 0.5);
+      --pill-act-bg: #FFFFFF; --pill-act-fg: #000000; --pill-act-border: #FFFFFF; --pill-act-shadow: none;
+      --nav-act-bg: #151515; --nav-act-fg: #FFFFFF; --nav-act-shadow: none;
+      --stepnum-bg: rgba(255, 255, 255, 0.14); --stepnum-act-bg: #000000; --stepnum-act-fg: #FFFFFF;
+      --missing-edge: #FFFFFF; --missing-bg: #151515;
+      --warn-border: 1.5px dashed rgba(255, 255, 255, 0.5); --warn-bg: #151515;
+      --pill-on-bg: rgba(255, 255, 255, 0.14); --pill-on-fg: #FFFFFF;
+      --pill-off-bg: transparent; --pill-off-fg: #BDBDBD; --pill-off-border: 1px dashed rgba(255, 255, 255, 0.5);
+      --err-border: 1.5px dashed #FFFFFF; --err-bg: #151515; --err-link: #FFFFFF; --err-ring: #FFFFFF;
+      --logo-bg: #FFFFFF; --logo-fg: #000000; --logo-shadow: none;
+      --dot-ok: #FFFFFF; --dot-warn: #8C8C8C; --dot-err: #FFFFFF;
+      --st-synced: #FFFFFF; --st-pending: #D2D2D2; --st-local: #FFFFFF; --st-off: #8C8C8C;
+      --title-grad: none; --scroll: rgba(255, 255, 255, 0.4);
+    }
+    /* ---------- MONOCHROME · LIGHT (সাদা পেজ, কালো কালি) ---------- */
+    html[data-mode="mono"][data-theme="light"] {
+      --bg-base: #FFFFFF; --bg-sidebar: #FFFFFF; --bg-header: rgba(255, 255, 255, 0.95);
+      --bg-card: #FFFFFF; --bg-card-solid: #FFFFFF; --bg-subtle: #F1F1F1; --bg-input: #FFFFFF;
+      --border: rgba(0, 0, 0, 0.2); --border-strong: rgba(0, 0, 0, 0.6);
+      --card-edge: rgba(0, 0, 0, 0.2); --card-edge-sub: rgba(0, 0, 0, 0.2);
+      --text-primary: #000000; --text-secondary: #404040; --text-muted: #6E6E6E;
+      --accent-teal: #000000; --accent-amber: #333333; --on-accent: #FFFFFF;
+      --sel-bg: rgba(0, 0, 0, 0.1); --tint-soft: #F1F1F1;
+      --shadow-card: none; --shadow-hover: none; --hero-bg: #FFFFFF; --hero-border: rgba(0, 0, 0, 0.6); --shadow-hero: none;
+      --act-bg: #000000; --act-fg: #FFFFFF; --act-border: 1px solid #000000; --act-shadow: none;
+      --amb-bg: transparent; --amb-fg: #000000; --amb-border: 1.5px solid #000000;
+      --danger-bg: transparent; --danger-fg: #000000; --danger-border: 1.5px dashed rgba(0, 0, 0, 0.6);
+      --pill-act-bg: #000000; --pill-act-fg: #FFFFFF; --pill-act-border: #000000; --pill-act-shadow: none;
+      --nav-act-bg: #F1F1F1; --nav-act-fg: #000000; --nav-act-shadow: none;
+      --stepnum-bg: rgba(0, 0, 0, 0.1); --stepnum-act-bg: #FFFFFF; --stepnum-act-fg: #000000;
+      --missing-edge: #000000; --missing-bg: #F1F1F1;
+      --warn-border: 1.5px dashed rgba(0, 0, 0, 0.6); --warn-bg: #F1F1F1;
+      --pill-on-bg: rgba(0, 0, 0, 0.1); --pill-on-fg: #000000;
+      --pill-off-bg: transparent; --pill-off-fg: #404040; --pill-off-border: 1px dashed rgba(0, 0, 0, 0.6);
+      --err-border: 1.5px dashed #000000; --err-bg: #F1F1F1; --err-link: #000000; --err-ring: #000000;
+      --logo-bg: #000000; --logo-fg: #FFFFFF; --logo-shadow: none;
+      --dot-ok: #000000; --dot-warn: #777777; --dot-err: #000000;
+      --st-synced: #000000; --st-pending: #333333; --st-local: #000000; --st-off: #6E6E6E;
+      --title-grad: none; --scroll: rgba(0, 0, 0, 0.4);
+    }
+
+    /* Tailwind-এ বানানো পুরনো রঙের ক্লাসগুলো — মনোক্রোমে সাদা/কালো/ধূসর */
+    html[data-mode="mono"] {
+      --color-teal-400: var(--accent-teal); --color-teal-500: var(--accent-teal); --color-teal-700: var(--text-muted);
+      --color-amber-400: var(--accent-amber); --color-amber-500: var(--accent-amber);
+      --color-rose-400: var(--accent-teal); --color-rose-500: var(--accent-teal);
+    }
+    html[data-mode="mono"] .bg-rose-500\/10 { background-color: var(--bg-subtle); }
+    html[data-mode="mono"] .hover\:bg-rose-500\/20:hover { background-color: var(--sel-bg); }
+    html[data-mode="mono"] .border-rose-500\/40 { border-color: var(--border-strong); }
+    .tint-soft { background: var(--tint-soft); }
+    .tint-sel { background: var(--sel-bg); }
+    .logo-box { background: var(--logo-bg); color: var(--logo-fg); box-shadow: var(--logo-shadow); }
+    .sdot.ok { background: var(--dot-ok); }
+    .sdot.warn { background: var(--dot-warn); }
+    html[data-mode="mono"] .sdot.warn { opacity: 0.55; }
+    .sdot.err, .sdot.bad { background: var(--dot-err); }
+    html[data-mode="mono"] .sdot.err, html[data-mode="mono"] .sdot.bad { background: transparent; border: 2px solid var(--accent-teal); }
+
+    /* ---------- ডাটার স্ট্যাটাস ব্যাজ: সিঙ্কড / অপেক্ষমাণ / লোকাল ---------- */
+    .st-badge { --c: var(--st-off); display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px 1px 6px; border-radius: 99px; font-size: 10px; font-weight: 700; white-space: nowrap; color: var(--c); border: 1px solid var(--c); background: transparent; vertical-align: middle; }
+    .st-badge::before { content: ''; width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid var(--c); background: var(--c); flex-shrink: 0; }
+    .st-badge.st-synced { --c: var(--st-synced); background: color-mix(in srgb, var(--st-synced) 14%, transparent); }
+    .st-badge.st-pending { --c: var(--st-pending); background: color-mix(in srgb, var(--st-pending) 14%, transparent); }
+    .st-badge.st-pending::before { background: linear-gradient(90deg, var(--c) 50%, transparent 50%); }
+    .st-badge.st-local, .st-badge.st-localedit { --c: var(--st-local); background: color-mix(in srgb, var(--st-local) 14%, transparent); border-style: dashed; }
+    .st-badge.st-local::before, .st-badge.st-localedit::before { background: transparent; }
+    .st-badge.st-localedit::before { background: radial-gradient(circle, var(--c) 35%, transparent 40%); }
+    .st-badge.st-off { --c: var(--st-off); }
+    .st-badge.st-off::before { background: transparent; }
+    .st-badge.st-demo { --c: var(--accent-amber); border-style: dotted; }
+    .st-badge.st-demo::before { background: transparent; }
+    tr.row-synced > td:first-child { box-shadow: inset 3px 0 0 var(--st-synced); padding-left: 8px; }
+    tr.row-pending > td:first-child { box-shadow: inset 3px 0 0 var(--st-pending); padding-left: 8px; }
+    tr.row-local > td:first-child, tr.row-localedit > td:first-child { box-shadow: inset 3px 0 0 var(--st-local); padding-left: 8px; }
+    .st-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 99px; font-size: 12px; font-weight: 700; border: 1px solid var(--border); background: var(--bg-subtle); color: var(--text-secondary); cursor: pointer; font-family: inherit; }
+    .st-chip .num { font-size: 11px; }
+    .st-chip.on { background: var(--act-bg); color: var(--act-fg); border: var(--act-border); box-shadow: var(--act-shadow); }
+    #view-thematic #th-matches > div { content-visibility: auto; contain-intrinsic-size: auto 70px; }
+#scan-modal { position: fixed; inset: 0; z-index: 90; background: rgba(0,0,0,.75); overflow-y: auto; padding: 12px; }
+.scan-card { max-width: 640px; margin: 0 auto; padding: 16px; background: var(--bg-card-solid); }
+.scan-low { border: 2px solid #F59E0B !important; border-radius: 12px; }
+.scan-thumbs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+@media (max-width: 480px) { .scan-thumbs { grid-template-columns: repeat(2, 1fr); } }
+.scan-thumbs img { width: 100%; height: 130px; object-fit: cover; border-radius: 8px; }
+.scan-card .break-all { word-break: break-all; }
+.scan-card ul.list-disc { list-style: disc; padding-left: 1rem; }
+
+/* Welcome Splash Overlay (2-3s intro + Get Started) */
+#welcome-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: var(--bg-base);
+  transition: opacity 0.35s ease, transform 0.35s ease;
+}
+#welcome-overlay.leaving { opacity: 0; transform: scale(1.02); pointer-events: none; }
+.welcome-card {
+  width: 100%;
+  max-width: 480px;
+  padding: 28px 22px;
+  text-align: center;
+  background: var(--bg-card-solid);
+  border: 1px solid var(--border-strong);
+  border-radius: 1.4rem;
+  box-shadow: var(--shadow-hero);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+.welcome-logo {
+  width: 68px; height: 68px;
+  border-radius: 1.25rem;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--logo-bg); color: var(--logo-fg); box-shadow: var(--logo-shadow);
+  animation: welcomePop 0.6s cubic-bezier(.22,1,.36,1) both;
+}
+@keyframes welcomePop { from { opacity: 0; transform: scale(0.75) translateY(8px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+.welcome-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.welcome-chip {
+  font-size: 11px; font-weight: 700;
+  padding: 4px 10px; border-radius: 9999px;
+  background: var(--tint-soft); border: 1px solid var(--border);
+  color: var(--accent-teal);
+}
+.welcome-progress {
+  width: 100%; max-width: 280px; height: 6px;
+  border-radius: 9999px; overflow: hidden;
+  background: var(--bg-subtle); border: 1px solid var(--border);
+}
+.welcome-progress > span {
+  display: block; height: 100%; width: 0%;
+  background: var(--act-bg);
+  transition: width 2.4s cubic-bezier(.22,.61,.36,1);
+}
+#welcome-start-btn { min-width: 190px; padding: 0.68rem 1.4rem; font-size: 0.94rem; }
+#welcome-start-btn:disabled { opacity: 0.55; cursor: wait; transform: none; }
+@media (max-width: 420px) {
+  .welcome-card { padding: 22px 16px; gap: 12px; }
+  .welcome-logo { width: 58px; height: 58px; }
+}
+
+#user-select-modal { position: fixed; inset: 0; z-index: 130; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0, 0, 0, 0.72); backdrop-filter: blur(4px); }
+.user-select-card { width: 100%; max-width: 440px; max-height: 90dvh; overflow-y: auto; padding: 20px; background: var(--bg-card-solid); }
+#user-pill { max-width: 160px; min-width: 0; }
+.presence-wrap { position: relative; }
+.presence-dot { display: inline-block; width: 8px; height: 8px; border-radius: 9999px; flex-shrink: 0; }
+.presence-dot.on { background: #10B981; box-shadow: 0 0 0 2px color-mix(in srgb, #10B981 28%, transparent); }
+.presence-dot.idle { background: #F59E0B; box-shadow: 0 0 0 2px color-mix(in srgb, #F59E0B 26%, transparent); }
+.presence-dot.local { background: #38BDF8; box-shadow: 0 0 0 2px color-mix(in srgb, #38BDF8 24%, transparent); }
+.presence-dot.off { background: var(--text-muted); opacity: 0.55; }
+html[data-mode="mono"] .presence-dot.on { background: var(--accent-teal); box-shadow: none; }
+html[data-mode="mono"] .presence-dot.idle { background: transparent; border: 2px solid var(--accent-teal); box-shadow: none; }
+html[data-mode="mono"] .presence-dot.local { background: transparent; border: 1.5px solid var(--text-secondary); box-shadow: none; }
+html[data-mode="mono"] .presence-dot.off { background: transparent; border: 1.5px solid var(--text-muted); opacity: 0.8; }
+.presence-popover { position: absolute; right: 0; top: calc(100% + 8px); z-index: 125; width: 304px; max-width: calc(100vw - 24px); padding: 12px; border-radius: 1rem; background: var(--bg-card-solid); border: 1px solid var(--border-strong); box-shadow: 0 20px 44px -16px rgba(0,0,0,0.55); }
+@media (max-width: 639px) {
+  .presence-popover { position: fixed; top: calc(var(--header-h) + 6px); left: 12px; right: 12px; width: auto; max-width: none; }
+}
+.presence-pop-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px solid var(--border); }
+.presence-mode-tag { font-size: 9.5px; font-weight: 700; padding: 1px 6px; border-radius: 99px; background: var(--bg-subtle); color: var(--text-secondary); border: 1px solid var(--border); }
+.presence-mode-tag.live { background: color-mix(in srgb, #10B981 16%, transparent); color: #10B981; border-color: color-mix(in srgb, #10B981 36%, transparent); }
+.presence-tip { font-size: 11px; line-height: 1.4; padding: 7px 9px; margin-bottom: 8px; border-radius: 10px; background: var(--warn-bg); border: var(--warn-border); color: var(--text-primary); }
+.presence-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 5px; max-height: 290px; overflow-y: auto; }
+.presence-item { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 10px; background: var(--bg-subtle); border: 1px solid var(--border); }
+.presence-item.is-on { border-color: color-mix(in srgb, #10B981 35%, var(--border)); }
+.presence-item.is-idle { border-color: color-mix(in srgb, #F59E0B 35%, var(--border)); }
+.presence-item.is-off { opacity: 0.72; }
+.presence-act-wrap { margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--border); }
+.presence-act-title { font-size: 10.5px; font-weight: 700; color: var(--text-secondary); margin-bottom: 5px; }
+.presence-act-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; max-height: 120px; overflow-y: auto; }
+.presence-act-list li { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-secondary); }
+tbody tr { transition: background-color 0.14s ease; }
+tbody tr:hover { background: color-mix(in srgb, var(--accent-teal) 5%, transparent); }
+.st-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .st-tile { border: 1px solid var(--border); background: var(--bg-subtle); border-radius: 12px; padding: 8px 10px; min-width: 0; overflow: hidden; }
+    button.st-tile { text-align: left; cursor: pointer; color: inherit; font: inherit; }
+.st-tile.on { border-color: var(--accent-teal); box-shadow: 0 0 0 1px var(--accent-teal); }
+.st-tile b { display: block; font-size: 20px; font-family: var(--font-mono); line-height: 1.1; }
+@media (max-width: 420px) { .st-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Google Sheet URL + Token responsive row (fixes collapsed URL input bug) */
+.gsheet-grid { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 10px; align-items: end; }
+@media (max-width: 720px) { .gsheet-grid { grid-template-columns: 1fr; } }
+.token-wrap { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.token-wrap .field-input { flex: 1 1 0%; min-width: 0; }
+
+/* Searchable Division/District combobox */
+.geo-combo { position: relative; }
+.geo-dropdown { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 85; max-height: 210px; overflow-y: auto; background: var(--bg-card-solid); border: 1px solid var(--border-strong); border-radius: 0.75rem; padding: 4px; box-shadow: 0 14px 32px -12px rgba(0,0,0,0.65); }
+.geo-item { width: 100%; text-align: left; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 9px; border-radius: 0.5rem; font-size: 12px; color: var(--text-primary); cursor: pointer; border: 0; background: transparent; font-family: inherit; }
+.geo-item:hover, .geo-item.active { background: var(--sel-bg); color: var(--accent-teal); font-weight: 700; }
+.geo-empty { padding: 8px; text-align: center; font-size: 11px; color: var(--text-muted); }
+
+/* Tracking grid on forms */
+.tracking-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 1280px) { .tracking-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .tracking-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 420px) { .tracking-grid { grid-template-columns: 1fr; } }
+
+/* Explorer summary cards */
+.exp-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 720px) { .exp-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Explicit responsive grids replacing omitted tailwind.css utilities */
+.dash-filter-both { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: end; }
+@media (min-width: 640px) { .dash-filter-both { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 960px) { .dash-filter-both { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+.dash-filter-both .filter-reset { grid-column: span 2 / span 2; }
+@media (min-width: 640px) { .dash-filter-both .filter-reset { grid-column: auto; } }
+
+.dash-filter-wide { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: end; }
+@media (min-width: 640px) { .dash-filter-wide { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 960px) { .dash-filter-wide { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@media (min-width: 1280px) { .dash-filter-wide { grid-template-columns: repeat(9, minmax(0, 1fr)); } }
+
+.exp-filter-grid { display: grid; grid-template-columns: 1fr; gap: 10px; align-items: end; }
+@media (min-width: 768px) { .exp-filter-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); } }
+
+.th-field-sel { width: 100%; max-width: 100%; }
+@media (min-width: 640px) { .th-field-sel { width: auto; min-width: 240px; max-width: 420px; } }
+
+.rec-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; }
+.rec-filters .rec-search { grid-column: span 2 / span 2; }
+@media (min-width: 900px) {
+  .rec-filters { display: flex; flex-wrap: wrap; align-items: center; width: auto; }
+  .rec-filters .rec-search { width: 220px; }
+  .rec-filters select { width: 145px; }
+}
+.h-btn-38 { height: 38px; }
+.form-actions-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding-top: 12px; border-top: 1px solid var(--border); }
+.form-actions-group { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 560px) {
+  .form-actions-bar { flex-direction: column; align-items: stretch; }
+  .form-actions-group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  .form-actions-group .btn-ghost, .form-actions-group .btn-primary { width: 100%; padding-left: 10px; padding-right: 10px; font-size: 0.78rem; }
+}
+
+/* Responsive Header Layout (zero overlap on 320px+ phones) */
+.hdr-inner { display: flex; flex-direction: column; gap: 7px; }
+.hdr-row-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.hdr-title-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1 1 auto; }
+.hdr-quick { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.hdr-row-sub { display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: nowrap; }
+.hdr-sub-right { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1 1 auto; }
+.hdr-mono-label { display: none; }
+.pres-short { display: inline; }
+.pres-long { display: none; }
+.hdr-icon-btn { padding: 0.44rem !important; min-width: 34px; height: 34px; flex-shrink: 0; }
+.hdr-pill-btn { padding: 0.36rem 0.62rem !important; height: 34px; font-size: 11px !important; line-height: 1.1; white-space: nowrap; flex-shrink: 0; }
+.hdr-demo-btn { padding: 0.38rem 0.68rem !important; height: 34px; font-size: 11px !important; white-space: nowrap; flex-shrink: 0; }
+@media (max-width: 639px) {
+  #user-pill { max-width: 108px; }
+  .seg-wrap.hdr-seg { flex: 1 1 auto; min-width: 0; justify-content: stretch; padding: 2px; overflow: hidden; }
+  .seg-wrap.hdr-seg .seg-btn { flex: 1 1 auto; min-width: 0; padding: 0.3rem 0.35rem; font-size: 11px; text-align: center; }
+  .hdr-demo-btn { padding: 0.34rem 0.56rem !important; }
+  .hdr-pill-btn { padding: 0.32rem 0.5rem !important; }
+}
+@media (max-width: 520px) {
+  .hdr-demo-label { display: none; }
+  .hdr-demo-btn { min-width: 36px; padding: 0.34rem 0.48rem !important; }
+}
+@media (max-width: 360px) {
+  #user-pill { max-width: 90px; }
+  .seg-wrap.hdr-seg .seg-btn { font-size: 10.5px; padding: 0.28rem 0.22rem; }
+}
+@media (min-width: 640px) {
+  .pres-short { display: none; }
+  .pres-long { display: inline; }
+  #user-pill { max-width: 155px; }
+}
+@media (min-width: 1180px) {
+  .hdr-inner { flex-direction: row; align-items: center; justify-content: space-between; gap: 10px; }
+  .hdr-row-top { flex: 1 1 auto; }
+  .hdr-row-sub { flex: 0 0 auto; }
+  .hdr-sub-right { flex: 0 0 auto; }
+  .hdr-mono-label { display: inline; }
+}
+@media (min-width: 1024px) and (max-width: 1179px) {
+  .hdr-mono-label { display: inline; }
+}
+
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: var(--font-bn);
+      color: var(--text-primary);
+      background: var(--bg-base);
+      min-height: 100vh;
+      overflow-x: clip;
+    }
+
+    .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+    /* Page background (non-blocking, z-index: -1) */
+    .aurora-bg {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      background: var(--bg-base);
+      overflow: hidden;
+    }
+    .aurora-blooms {
+      position: absolute; inset: 0;
+      background:
+        radial-gradient(640px circle at 12% 10%, var(--bloom-1), transparent 60%),
+        radial-gradient(560px circle at 88% 38%, var(--bloom-2), transparent 62%),
+        radial-gradient(520px circle at 16% 88%, var(--bloom-3), transparent 60%),
+        radial-gradient(580px circle at 84% 92%, var(--bloom-4), transparent 62%),
+        radial-gradient(520px circle at 52% 52%, var(--bloom-5), transparent 64%);
+    }
+    .aurora-dots {
+      position: absolute; inset: 0;
+      background-image:
+        linear-gradient(var(--grid-line) 1px, transparent 1px),
+        linear-gradient(90deg, var(--grid-line) 1px, transparent 1px),
+        radial-gradient(var(--dot-color) 1px, transparent 1px);
+      background-size: 40px 40px, 40px 40px, 26px 26px;
+      mask-image: radial-gradient(ellipse 88% 80% at 50% 45%, #000 50%, transparent 100%);
+      -webkit-mask-image: radial-gradient(ellipse 88% 80% at 50% 45%, #000 50%, transparent 100%);
+      opacity: 0.75;
+    }
+    html[data-mode="mono"] .aurora-blooms, html[data-mode="mono"] .aurora-dots { display: none; }   /* মনোক্রোমে সমতল পেজ — আঁকার কিছু নেই */   /* flat black/white page: no decorative layers to paint */
+
+    /* Card surfaces (flat) */
+    .card {
+      background: var(--bg-card); border: 1px solid var(--card-edge);
+      border-radius: 1.15rem; box-shadow: var(--shadow-card);
+      min-width: 0;
+    }
+    
+    .card-subtle {
+      background: var(--bg-subtle); border: 1px solid var(--card-edge-sub);
+      border-radius: 0.9rem;
+      min-width: 0;
+    }
+    
+    .card-hover {
+      transition: transform 0.2s ease, border-color 0.2s ease;
+    }
+    .card-hover:hover {
+      transform: translateY(-2px);
+      border-color: var(--border-strong);
+      box-shadow: var(--shadow-hover);
+    }
+
+    /* Hero Banner */
+    .hero-banner {
+      background: var(--hero-bg); border: 1px solid var(--hero-border);
+      border-radius: 1.25rem; box-shadow: var(--shadow-hero);
+    }
+    
+
+    /* Pulsing Status Dot */
+    @keyframes pulseGlow { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+    .pulse-dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 9999px;
+      background: var(--accent-teal);
+      flex-shrink: 0;
+      animation: pulseGlow 2.2s ease-in-out infinite;
+    }
+
+    /* Chart Containers */
+    .chart-box {
+      position: relative;
+      height: 290px;
+      width: 100%;
+    }
+    .chart-box-tall {
+      position: relative;
+      height: 390px;
+      width: 100%;
+    }
+    @media (max-width: 639px) {
+      .chart-box { height: 250px; }
+      .chart-box-tall { height: 320px; }
+    }
+
+    /* Fixed Sidebar (Desktop >= 1024px) & Slide-in Drawer (Mobile < 1024px) */
+    :root { --sidebar-w: 268px; --header-h: 72px; }
+    .sidebar {
+      position: fixed;
+      top: 0; left: 0; bottom: 0;
+      width: var(--sidebar-w);
+      height: 100vh;
+      height: 100dvh;
+      background: var(--bg-sidebar);
+      border-right: 1px solid var(--border);
+      transition: transform 0.24s ease;
+      z-index: 60;
+      overflow: hidden;
+      padding: 14px;
+      padding-bottom: 14px;
+    }
+    .sidebar-scroll {
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border-strong) transparent;
+      padding-right: 4px;
+      min-height: 0;
+      flex: 1 1 auto;
+    }
+    .sidebar-scroll::-webkit-scrollbar { width: 5px; }
+    .sidebar-scroll::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 99px; }
+    .sidebar-scroll::-webkit-scrollbar-track { background: transparent; }
+
+    .app-main-shell {
+      flex: 1 1 auto;
+      min-width: 0;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+    }
+    .app-header {
+      position: fixed;
+      top: 0; right: 0; left: 0;
+      z-index: 45;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-header);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      padding: 9px 14px;
+    }
+    main.main-content {
+      padding-top: calc(var(--header-h) + 16px) !important;
+      width: 100%;
+      min-width: 0;
+    }
+    @media (min-width: 1024px) {
+      .sidebar { transform: translateX(0) !important; }
+      .app-main-shell { margin-left: var(--sidebar-w); width: calc(100% - var(--sidebar-w)); }
+      .app-header { left: var(--sidebar-w); padding: 10px 22px; }
+      #sidebar-close-btn, #menu-open-btn { display: none !important; }
+      #drawer-backdrop { display: none !important; }
+    }
+    @media (max-width: 1023px) {
+      :root { --header-h: 112px; }
+      .sidebar { transform: translateX(-100%); }
+      .sidebar.open { transform: translateX(0); }
+    }
+    #drawer-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(0, 0, 0, 0.6);
+      pointer-events: none;
+    }
+    #drawer-backdrop.open {
+      display: block;
+      pointer-events: auto;
+    }
+
+    .nav-btn {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      padding: 0.62rem 0.85rem;
+      border-radius: 0.78rem;
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      text-align: left;
+    }
+    .nav-btn:hover { color: var(--text-primary); background: var(--bg-subtle); }
+    .nav-btn.active {
+      color: var(--nav-act-fg); background: var(--nav-act-bg);
+      border-color: var(--border-strong); box-shadow: var(--nav-act-shadow);
+    }
+
+    /* Inputs & Controls */
+    .field-input, .field-select, .field-textarea {
+      width: 100%;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      color: var(--text-primary);
+      border-radius: 0.72rem;
+      padding: 0.52rem 0.78rem;
+      font-size: 0.86rem;
+      font-family: var(--font-bn);
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .field-input:focus, .field-select:focus, .field-textarea:focus {
+      border-color: var(--accent-teal);
+      box-shadow: 0 0 0 3px var(--sel-bg);
+    }
+
+    .btn-primary {
+      display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem;
+      background: var(--act-bg); color: var(--act-fg); font-weight: 700; font-size: 0.84rem;
+      border-radius: 0.75rem; padding: 0.55rem 1rem;
+      border: var(--act-border); box-shadow: var(--act-shadow);
+      cursor: pointer; transition: opacity 0.15s ease, transform 0.15s ease;
+    }
+    .btn-primary:hover { opacity: 0.9; transform: translateY(-1px); }
+
+    .btn-amber {
+      display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem;
+      background: var(--amb-bg); color: var(--amb-fg); font-weight: 700; font-size: 0.84rem;
+      border-radius: 0.75rem; padding: 0.55rem 1rem; border: var(--amb-border);
+      cursor: pointer; transition: opacity 0.15s ease, transform 0.15s ease;
+    }
+    .btn-amber:hover { opacity: 0.92; transform: translateY(-1px); }
+    html[data-mode="mono"] .btn-amber:hover { background: var(--sel-bg); opacity: 1; transform: none; }
+
+    .btn-ghost {
+      display: inline-flex; align-items: center; justify-content: center; gap: 0.42rem;
+      background: var(--bg-subtle); color: var(--text-primary);
+      border: 1px solid var(--border); font-weight: 600; font-size: 0.82rem;
+      border-radius: 0.75rem; padding: 0.48rem 0.88rem; cursor: pointer;
+      transition: border-color 0.15s ease;
+    }
+    .btn-ghost:hover { border-color: var(--border-strong); }
+
+    .btn-danger {
+      display: inline-flex; align-items: center; justify-content: center; gap: 0.42rem;
+      background: var(--danger-bg); color: var(--danger-fg);
+      border: var(--danger-border); font-weight: 700; font-size: 0.82rem;
+      border-radius: 0.75rem; padding: 0.48rem 0.88rem; cursor: pointer;
+    }
+
+    /* Unified Segmented Switcher */
+    .seg-wrap {
+      display: inline-flex; align-items: center;
+      background: var(--bg-subtle); border: 1px solid var(--border);
+      border-radius: 9999px; padding: 3px; gap: 2px;
+    }
+    .seg-btn {
+      padding: 0.34rem 0.82rem; border-radius: 9999px;
+      font-size: 0.8rem; font-weight: 700; color: var(--text-secondary);
+      cursor: pointer; white-space: nowrap; transition: all 0.18s ease;
+    }
+    .seg-btn.active {
+      background: var(--act-bg); color: var(--act-fg); box-shadow: var(--act-shadow);
+    }
+
+    /* Team Collector Pills */
+    .member-pill {
+      padding: 0.42rem 0.88rem; border-radius: 9999px;
+      font-size: 0.82rem; font-weight: 700;
+      border: 1px solid var(--border); background: var(--bg-subtle);
+      color: var(--text-secondary); cursor: pointer; transition: all 0.15s ease;
+    }
+    .member-pill.active {
+      background: var(--pill-act-bg); color: var(--pill-act-fg); border-color: var(--pill-act-border);
+      box-shadow: var(--pill-act-shadow);
+    }
+
+    /* Required Member Highlight & Shake Animation */
+    @keyframes shakeField {
+      0%, 100% { transform: translateX(0); }
+      20%, 60% { transform: translateX(-5px); }
+      40%, 80% { transform: translateX(5px); }
+    }
+    .member-missing {
+      border: 1.5px dashed var(--missing-edge) !important;
+      border-radius: 0.8rem; padding: 0.55rem 0.7rem; background: var(--missing-bg);
+      animation: shakeField 0.36s ease;
+    }
+
+    /* Clean Single-Line Horizontal Pill Stepper */
+    .stepper-track {
+      display: flex;
+      gap: 0.45rem;
+      overflow-x: auto;
+      flex-wrap: nowrap;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border-strong) transparent;
+      padding: 2px 2px 8px;
+      -webkit-overflow-scrolling: touch;
+      scroll-behavior: auto;
+    }
+    .stepper-track::-webkit-scrollbar {
+      height: 5px;
+    }
+    .stepper-track::-webkit-scrollbar-thumb {
+      background: var(--border-strong);
+      border-radius: 99px;
+    }
+    .stepper-track::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .step-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+      white-space: nowrap;
+      height: 36px;
+      padding: 0 0.88rem 0 0.42rem;
+      border-radius: 9999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+    .step-tab:hover {
+      border-color: var(--border-strong);
+      color: var(--text-primary);
+    }
+    .step-tab.active {
+      background: var(--act-bg); color: var(--act-fg);
+      border-color: var(--pill-act-border, transparent); border: var(--act-border); box-shadow: var(--act-shadow);
+    }
+    .step-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 9999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      font-family: var(--font-mono);
+      background: var(--stepnum-bg);
+      color: var(--text-secondary);
+      flex-shrink: 0;
+    }
+    .step-tab.active .step-num {
+      background: var(--stepnum-act-bg); color: var(--stepnum-act-fg);
+    }
+
+    .table-scroll {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      padding-bottom: 14px;
+      margin-bottom: 20px;
+    }
+
+    /* View Clearance & Safe Bottom Spacer */
+    main.main-content {
+      padding-bottom: calc(var(--badge-safe-bottom) + env(safe-area-inset-bottom, 0px));
+    }
+    .view-pane {
+      padding-bottom: 32px;
+    }
+    .modal-body-scroll {
+      padding-bottom: calc(var(--badge-safe-bottom) + env(safe-area-inset-bottom, 0px));
+    }
+    .bottom-safe-spacer {
+      height: 84px;
+      width: 100%;
+      flex-shrink: 0;
+    }
+    @media (max-width: 768px) {
+      .bottom-safe-spacer { height: 100px; }
+    }
+
+    /* Toast (Positioned near TOP to stay clear of bottom-right floating badge) */
+    #toast-wrap {
+      position: fixed;
+      top: calc(var(--header-h) + 10px);
+      right: 16px;
+      z-index: 120;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      max-width: 340px;
+      pointer-events: none;
+    }
+    @media (max-width: 768px) {
+      #toast-wrap {
+        top: calc(var(--header-h) + 8px);
+        left: 12px;
+        right: 12px;
+        max-width: none;
+      }
+    }
+    .toast {
+      pointer-events: auto;
+      background: var(--bg-card-solid);
+      border: 1px solid var(--border-strong);
+      color: var(--text-primary);
+      padding: 0.72rem 0.95rem;
+      border-radius: 0.85rem;
+      font-size: 0.83rem;
+      font-weight: 600;
+      box-shadow: 0 8px 20px -10px rgba(0, 0, 0, 0.5);
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+      transition: opacity 0.2s ease;
+    }
+
+
+    /* ===== শুধু Colorful মোডের বাড়তি সাজ (মনোক্রোমে এগুলো নেই) ===== */
+    html[data-mode="color"] { scrollbar-color: var(--scroll) transparent; }
+    html[data-mode="color"] ::selection { background: rgba(20, 184, 166, 0.35); }
+    html[data-mode="color"] .hero-banner h1, html[data-mode="color"] .hero-banner h2 {
+      background: var(--title-grad); -webkit-background-clip: text; background-clip: text; color: transparent;
+    }
+    html[data-mode="color"] .card { border-top-color: color-mix(in srgb, var(--accent-teal) 24%, var(--card-edge)); }
+    html[data-mode="color"] .sidebar { background: var(--bg-sidebar); }
+    html[data-mode="color"] .nav-btn:hover { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--accent-teal) 55%, transparent); }
+    html[data-mode="color"] .step-tab:hover, html[data-mode="color"] .chip:hover, html[data-mode="color"] .member-pill:hover { border-color: var(--border-strong); box-shadow: 0 6px 16px -10px var(--accent-teal); }
+    html[data-mode="color"] header { border-bottom: 1px solid var(--border); box-shadow: 0 10px 30px -22px var(--accent-teal); }
+    html[data-mode="color"] .view-pane:not(.hidden) { animation: viewIn 0.28s ease both; }
+    @keyframes viewIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+    html[data-mode="color"] .field-input:hover, html[data-mode="color"] .field-select:hover { border-color: var(--border-strong); }
+    html[data-mode="color"] .toast { border-left: 3px solid var(--accent-teal); }
+
+    /* Print Styling */
+    @media print {
+      .aurora-bg, .sidebar, header, #toast-wrap, .no-print { display: none !important; }
+      body, html { background: #FFFFFF !important; color: #000000 !important; }
+      .card { box-shadow: none !important; border: 1px solid #ccc !important; break-inside: avoid; }
+    }
+
+    /* ===== v4 production additions ===== */
+    .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+    :focus-visible { outline:2px solid var(--accent-teal); outline-offset:2px; border-radius:6px; }
+    label:has(> input.sr-only:focus-visible) { outline:2px solid var(--accent-teal); outline-offset:2px; }
+    .skip-link { position:fixed; left:12px; top:-60px; z-index:300; background:var(--accent-teal); color:var(--on-accent); font-weight:700; padding:8px 14px; border-radius:10px; transition:top .15s; }
+    .skip-link:focus { top:12px; }
+    #boot { position:fixed; inset:0; z-index:400; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; background:var(--bg-base); color:var(--text-muted); font-family:var(--font-bn); font-size:12px; }
+    #boot i { width:18px; height:18px; border:2px solid var(--border); border-top-color:var(--accent-teal); border-radius:50%; animation:bootspin .8s linear infinite; }
+    @keyframes bootspin { to { transform:rotate(360deg); } }
+    #backup-banner { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding:10px 14px; border-radius:14px; border:var(--warn-border); background:var(--warn-bg); font-size:13px; font-weight:600; color:var(--text-primary); }
+    #backup-banner.hidden { display:none; }
+    .net-pill { display:inline-block; margin-top:6px; padding:2px 9px; border-radius:99px; font-size:10px; font-weight:700; }
+    .net-pill.on { background:var(--pill-on-bg); color:var(--pill-on-fg); }
+    .net-pill.off { background:var(--pill-off-bg); color:var(--pill-off-fg); border:var(--pill-off-border); }
+    .form-errors { border:var(--err-border); background:var(--err-bg); border-radius:14px; padding:12px 14px; font-size:12px; }
+    .form-errors ul { display:grid; gap:4px; padding-left:0; list-style:none; }
+    .link-btn { background:none; border:0; padding:2px 0; text-align:left; color:var(--err-link); font-weight:600; text-decoration:underline; text-underline-offset:3px; cursor:pointer; font-family:inherit; font-size:12px; }
+    .field-error { border-radius:12px; box-shadow:0 0 0 2px var(--err-ring); padding:6px 8px; margin:-6px -8px; }
+    .chip { padding:5px 11px; border-radius:99px; font-size:12px; font-weight:600; border:1px solid var(--border); background:var(--bg-subtle); color:var(--text-primary); cursor:pointer; font-family:inherit; }
+    .chip-on { border-color:var(--accent-teal); background:var(--sel-bg); }
+    .toast-action { margin-left:10px; padding:3px 10px; border-radius:8px; border:1px solid var(--border-strong); background:var(--sel-bg); color:var(--accent-teal); font-weight:700; font-size:12px; cursor:pointer; font-family:inherit; }
+    .act-cell { display:flex; gap:6px; flex-wrap:wrap; }
+    #drop-zone.drag-on { border-color:var(--accent-teal); background:var(--sel-bg); }
+    input[type=number] { -moz-appearance:textfield; }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; scroll-behavior:auto !important; } }
+    @page { size:A4; margin:12mm; }
+    @media print {
+      button, select, input, textarea, #backup-banner, #boot, .seg-wrap, #dash-filters, #drop-zone, .skip-link, #net-pill, .btn-primary, .btn-amber, .btn-ghost, .btn-danger { display:none !important; }
+      body::before { content:"BMEPAP — দাখিল মাদ্রাসা গবেষণা প্রতিবেদন"; display:block; font-weight:700; font-size:16px; margin-bottom:10px; }
+      main { padding:0 !important; max-width:none !important; }
+      .chart-box { height:240px !important; break-inside:avoid; }
+      .table-scroll { overflow:visible !important; }
+    }
+  </style>
+</head>
+<body>
+  <a href="#main" class="skip-link">মূল কন্টেন্টে যান</a>
+  <noscript><div style="padding:24px;font-family:sans-serif">এই পোর্টাল চালাতে JavaScript চালু থাকতে হবে।</div></noscript>
+  <div id="boot" role="status"><i></i><span>পোর্টাল প্রস্তুত হচ্ছে…</span></div>
+  <!-- Layered Aurora Background -->
+  <div class="aurora-bg">
+    <div class="aurora-blooms"></div>
+    <div class="aurora-dots"></div>
+  </div>
+
+  <!-- Flat Mobile Drawer Backdrop (NO blur) -->
+  <div id="drawer-backdrop" onclick="toggleSidebar(false)"></div>
+
+  <div class="min-h-screen w-full">
+    <!-- Fixed Left Sidebar (Desktop) / Drawer (Mobile) -->
+    <aside id="sidebar" class="sidebar flex flex-col justify-between gap-3">
+      <div class="sidebar-scroll space-y-3.5">
+        <div class="flex items-center justify-between gap-2 px-1">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="logo-box w-10 h-10 rounded-xl flex items-center justify-center shrink-0">
+              <i data-lucide="graduation-cap" class="w-5 h-5"></i>
+            </div>
+            <div class="min-w-0">
+              <div class="font-bold text-sm leading-tight truncate">দাখিল গবেষণা পোর্টাল</div>
+              <div class="text-[11px] font-semibold text-[var(--accent-amber)] truncate">BMEPAP • Research Suite</div>
+            </div>
+          </div>
+          <button id="sidebar-close-btn" onclick="toggleSidebar(false)" class="btn-ghost !p-1.5 shrink-0" aria-label="Close menu">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <nav class="space-y-1">
+          <button class="nav-btn active" data-view="dashboard" onclick="switchView('dashboard')">
+            <i data-lucide="layout-dashboard" class="w-4 h-4"></i> হোম / অ্যানালাইসিস
+          </button>
+          <button class="nav-btn" data-view="explorer" onclick="switchView('explorer')">
+            <i data-lucide="calculator" class="w-4 h-4"></i> প্রশ্নভিত্তিক বিশ্লেষণ (সব)
+          </button>
+          <button class="nav-btn" data-view="student-form" onclick="switchView('student-form')">
+            <i data-lucide="user-plus" class="w-4 h-4"></i> শিক্ষার্থী ফরম (৯২টি প্রশ্ন)
+          </button>
+          <button class="nav-btn" data-view="teacher-form" onclick="switchView('teacher-form')">
+            <i data-lucide="book-open-check" class="w-4 h-4"></i> শিক্ষক ফরম (পূর্ণাঙ্গ)
+          </button>
+          <button class="nav-btn" data-view="team-tracker" onclick="switchView('team-tracker')">
+            <i data-lucide="users" class="w-4 h-4"></i> টিম ট্র্যাকার
+          </button>
+          <button class="nav-btn" data-view="crosstab" onclick="switchView('crosstab')">
+            <i data-lucide="grid-3x3" class="w-4 h-4"></i> ক্রস-ট্যাব ও পরিসংখ্যান
+          </button>
+          <button class="nav-btn" data-view="thematic" onclick="switchView('thematic')">
+            <i data-lucide="message-square-text" class="w-4 h-4"></i> থিমেটিক কোডিং (লিখিত উত্তর)
+          </button>
+          <button class="nav-btn" data-view="records" onclick="switchView('records')">
+            <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> ডাটা টেবিল ও এক্সপোর্ট
+          </button>
+          <button class="nav-btn" data-view="sync" onclick="switchView('sync')">
+            <i data-lucide="cloud-upload" class="w-4 h-4"></i> সিঙ্ক ও ব্যাকআপ
+          </button>
+        </nav>
+
+        <!-- Persistent Per-Browser / Per-Device Batch Entry Settings -->
+        <div class="card-subtle p-3 space-y-2">
+          <div class="flex items-center justify-between gap-2 text-xs font-bold">
+            <span>ব্যাচ এন্ট্রি মোড</span>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer select-none" title="ব্যাচ মোড চালু/বন্ধ">
+              <span id="batch-mode-label" class="text-[10px] font-bold text-[var(--accent-teal)]">চালু</span>
+              <input id="batch-toggle" type="checkbox" checked autocomplete="off" onchange="toggleBatchMode(this.checked)" class="accent-teal-500 w-4 h-4 cursor-pointer" />
+            </label>
+          </div>
+          <div id="batch-status-badge" class="text-[10px] font-semibold px-2 py-1 rounded-lg bg-[var(--bg-input)] border border-[var(--border)] text-[var(--text-secondary)] flex items-center justify-between gap-1.5">
+            <span id="batch-status-text" class="truncate">কোনো সদস্য লক করা নেই</span>
+            <button id="batch-reset-btn" type="button" onclick="clearBatchMember()" class="hidden text-[10px] font-bold text-rose-400 hover:underline shrink-0 cursor-pointer">রিসেট</button>
+          </div>
+          <div class="space-y-1.5 text-[11px]">
+            <select id="batch-member" autocomplete="off" onchange="setBatchField('activeMember', this.value)" class="field-select !py-1 text-xs">
+              <option value="">সদস্য নির্বাচন করুন</option>
+            </select>
+            <input id="batch-inst" autocomplete="off" oninput="setBatchField('batchInst', this.value)" class="field-input !py-1 text-xs num" placeholder="প্রতিষ্ঠান কোড (যেমন DM-101)" />
+            <select id="batch-division" autocomplete="off" onchange="setBatchField('batchDivision', this.value)" class="field-select !py-1 text-xs">
+              <option value="">বিভাগ নির্বাচন করুন</option>
+            </select>
+            <div class="geo-combo">
+              <input id="batch-district" autocomplete="off" class="field-input !py-1 text-xs" placeholder="জেলা খুঁজুন বা বেছে নিন" onfocus="openGeoList('batch')" oninput="openGeoList('batch', this.value)" />
+              <div id="geo-dd-batch" class="geo-dropdown hidden"></div>
+            </div>
+            <input id="batch-date" type="date" autocomplete="off" onchange="setBatchField('batchDate', this.value)" class="field-input !py-1 text-xs" />
+          </div>
+          <div class="pt-1 border-t border-[var(--border)] text-[10px] leading-snug text-[var(--text-muted)] space-y-0.5">
+            <div>শুধু এই ব্রাউজার/ফোনের জন্য সংরক্ষিত</div>
+            <div class="flex items-center justify-between">
+              <span id="batch-device-id" class="num font-semibold text-[var(--accent-teal)]">ID: —</span>
+              <button type="button" onclick="clearAllBatchSettings()" class="hover:underline text-[var(--text-secondary)] cursor-pointer">সব রিসেট</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="pt-2.5 border-t border-[var(--border)] text-[11px] space-y-1 shrink-0">
+        <div class="flex items-center gap-2 font-semibold text-[var(--accent-teal)]">
+          <span class="pulse-dot"></span>
+          <span id="db-status-label">নিরাপদ লোকাল ডাটাবেজ সক্রিয়</span>
+        </div>
+        <div class="text-[var(--text-muted)] num" id="db-footer-counts">শিক্ষার্থী: 0 • শিক্ষক: 0</div>
+        <div class="flex flex-wrap items-center gap-1.5"><div id="net-pill" class="net-pill on">অনলাইন</div><button type="button" id="sync-pill" onclick="Sync.syncNow(true)" class="net-pill off" style="border:0;cursor:pointer">সিঙ্ক বন্ধ</button></div>
+        <button id="install-btn" type="button" onclick="installApp()" class="hidden btn-ghost !py-1 !px-2.5 text-[11px] mt-1.5">ফোনে অ্যাপ হিসেবে ইনস্টল করুন</button>
+      </div>
+    </aside>
+
+    <!-- Main Container -->
+    <div class="app-main-shell">
+      <!-- Fixed Top Navbar / Header -->
+      <header id="app-header" class="app-header">
+        <div class="hdr-inner">
+          <div class="hdr-row-top">
+            <div class="hdr-title-wrap">
+              <button id="menu-open-btn" onclick="toggleSidebar(true)" class="btn-ghost hdr-icon-btn" aria-label="মেনু খুলুন">
+                <i data-lucide="menu" class="w-4 h-4"></i>
+              </button>
+              <div class="min-w-0 flex-1">
+                <h1 id="topbar-title" class="font-bold text-sm sm:text-base truncate leading-tight">হোম / অ্যানালাইসিস</h1>
+                <p class="text-[11px] text-[var(--text-secondary)] hidden sm:block truncate">বাংলাদেশের দাখিল মাদ্রাসা গবেষণা জরিপ ও বিশ্লেষণ</p>
+              </div>
+            </div>
+            <div class="hdr-quick">
+              <div class="presence-wrap">
+                <button id="presence-pill" type="button" onclick="Sync.togglePresenceMenu()" aria-expanded="false" aria-controls="presence-popover" class="btn-ghost hdr-pill-btn" title="অনলাইন ব্যবহারকারীদের তালিকা">
+                  <span id="presence-pill-dot" class="presence-dot off"></span>
+                  <span id="presence-pill-text" class="pres-long">প্রেজেন্স বন্ধ</span>
+                  <span id="presence-pill-short" class="pres-short num">0</span>
+                </button>
+                <div id="presence-popover" class="presence-popover hidden" role="region" aria-label="অনলাইন ব্যবহারকারী"></div>
+              </div>
+              <button id="mono-btn" type="button" onclick="toggleMono()" class="btn-ghost hdr-pill-btn" aria-pressed="false" title="Monochrome (সাদা-কালো) মোড চালু/বন্ধ" aria-label="Monochrome মোড">
+                <i data-lucide="contrast" class="w-4 h-4 shrink-0"></i><span id="mono-btn-label" class="hdr-mono-label">Active Monochrome</span>
+              </button>
+              <button onclick="toggleTheme()" class="btn-ghost hdr-icon-btn" aria-label="থিম পরিবর্তন করুন" title="থিম পরিবর্তন করুন">
+                <i id="theme-icon-mob" data-lucide="sun" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+
+          <div class="hdr-row-sub">
+            <button id="user-pill" type="button" onclick="openUserSelectModal(true)" class="btn-ghost hdr-pill-btn" title="সক্রিয় ব্যবহারকারী পরিবর্তন করুন">
+              <i data-lucide="users" class="w-3.5 h-3.5 shrink-0"></i><span id="user-pill-label" class="truncate">তথ্য সংগ্রহকারী</span>
+            </button>
+            <div class="hdr-sub-right">
+              <div class="seg-wrap hdr-seg" role="tablist" aria-label="Analysis Mode">
+                <button class="seg-btn active" data-scope="both" onclick="setScope('both')">উভয়</button>
+                <button class="seg-btn" data-scope="student" onclick="setScope('student')">শিক্ষার্থী</button>
+                <button class="seg-btn" data-scope="teacher" onclick="setScope('teacher')">শিক্ষক</button>
+              </div>
+              <button id="demo-toggle-btn" onclick="toggleDemoData()" class="btn-amber hdr-demo-btn" aria-label="ডেমো ডাটা লোড বা মুছুন">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5 shrink-0"></i>
+                <span id="demo-toggle-text" class="hdr-demo-label">ডেমো লোড</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Workspace Views -->
+      <main id="main" class="main-content flex-1 p-3.5 sm:p-6 space-y-5 max-w-[1440px] w-full mx-auto">
+
+        <div id="backup-banner" class="hidden" role="status"></div>
+
+        <!-- VIEW 1: HOMEPAGE / ANALYSIS -->
+        <section id="view-dashboard" class="view-pane space-y-5">
+          <div id="dash-hero" class="hero-banner p-4 sm:p-6"></div>
+          <div id="dash-filters" class="card p-4"></div>
+          <div id="dash-kpis" class="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3"></div>
+          <div id="dash-body" class="space-y-5"></div>
+        </section>
+
+        <!-- VIEW 1B: ALL-QUESTIONS ANALYSIS EXPLORER -->
+        <section id="view-explorer" class="view-pane hidden space-y-4">
+          <div class="card p-5 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="text-lg font-bold">প্রশ্নভিত্তিক পূর্ণাঙ্গ বিশ্লেষণ (সব ইনপুট ফিল্ড)</h2>
+                <p class="text-xs text-[var(--text-secondary)]">শিক্ষার্থী (৯২+) ও শিক্ষক ফরমের যেকোনো প্রশ্ন নির্বাচন করে লাইভ বার চার্ট, ফলাফল টেবিল, শতাংশ বা লিখিত উত্তর দেখুন</p>
+              </div>
+              <div class="seg-wrap">
+                <button class="seg-btn active" id="exp-ds-both" onclick="setExplorerDataset('both')">উভয়</button>
+                <button class="seg-btn" id="exp-ds-student" onclick="setExplorerDataset('student')">শিক্ষার্থী</button>
+                <button class="seg-btn" id="exp-ds-teacher" onclick="setExplorerDataset('teacher')">শিক্ষক</button>
+              </div>
+            </div>
+            <div class="exp-filter-grid">
+              <div>
+                <label for="exp-search" class="text-xs font-semibold">প্রশ্ন খুঁজুন</label>
+                <input id="exp-search" class="field-input mt-1" placeholder="যেমন: GPA, মোবাইল, AI, বিদ্যুৎ..." oninput="filterExplorerFields(this.value)" />
+              </div>
+              <div>
+                <label for="exp-field" class="text-xs font-semibold">প্রশ্ন নির্বাচন করুন</label>
+                <select id="exp-field" class="field-select mt-1" onchange="renderExplorer()"></select>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex gap-2">
+                <button type="button" class="btn-ghost text-xs" onclick="stepExplorer(-1)">← আগের প্রশ্ন</button>
+                <button type="button" class="btn-ghost text-xs" onclick="stepExplorer(1)">পরের প্রশ্ন →</button>
+              </div>
+              <button type="button" class="btn-ghost text-xs" onclick="exportExplorerCSV()"><i data-lucide="download" class="w-3.5 h-3.5"></i> এই প্রশ্নের CSV</button>
+            </div>
+          </div>
+          <div id="exp-output" class="space-y-4"></div>
+        </section>
+
+        <!-- VIEW 2: STUDENT FORM -->
+        <section id="view-student-form" class="view-pane hidden space-y-4">
+          <button type="button" class="btn-amber w-full" onclick="Scan.open('student')">📷 ছবি / PDF স্ক্যান করে পূরণ করুন</button>
+          <div id="student-form-host"></div>
+        </section>
+
+        <!-- VIEW 3: TEACHER FORM -->
+        <section id="view-teacher-form" class="view-pane hidden space-y-4">
+          <button type="button" class="btn-amber w-full" onclick="Scan.open('teacher')">📷 ছবি / PDF স্ক্যান করে পূরণ করুন</button>
+          <div id="teacher-form-host"></div>
+        </section>
+
+        <!-- VIEW 4: TEAM TRACKER -->
+        <section id="view-team-tracker" class="view-pane hidden space-y-5">
+          <div id="team-tracker-host"></div>
+        </section>
+
+        <!-- VIEW 5: CROSS-TAB & DESCRIPTIVE STATS -->
+        <section id="view-crosstab" class="view-pane hidden space-y-5">
+          <div class="card p-5 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 class="text-lg font-bold">ক্রস-ট্যাবুলেশন ও Chi-Square (χ²) পরিসংখ্যান</h2>
+                <p class="text-xs text-[var(--text-secondary)]">Count, Row %, χ², df, Cramér's V এবং সঠিক p-value (Lanczos Gamma Approximation)</p>
+              </div>
+              <div class="seg-wrap">
+                <button class="seg-btn active" id="ct-ds-student" onclick="setCTDataset('student')">শিক্ষার্থী</button>
+                <button class="seg-btn" id="ct-ds-teacher" onclick="setCTDataset('teacher')">শিক্ষক</button>
+              </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+              <div>
+                <label class="text-xs font-semibold">Row ভেরিয়েবল</label>
+                <select id="ct-row" class="field-select mt-1"></select>
+              </div>
+              <div>
+                <label class="text-xs font-semibold">Column ভেরিয়েবল</label>
+                <select id="ct-col" class="field-select mt-1"></select>
+              </div>
+              <button onclick="runCrossTab()" class="btn-primary h-btn-38">
+                <i data-lucide="calculator" class="w-4 h-4"></i> হিসাব করুন
+              </button>
+            </div>
+            <div id="ct-output" class="table-scroll pt-2"></div>
+          </div>
+
+          <div class="card p-5 space-y-3">
+            <h3 class="text-base font-bold">বর্ণনামূলক পরিসংখ্যান (Mean, Median, Min, Max, SD, IQR)</h3>
+            <div id="desc-stats-host" class="table-scroll"></div>
+          </div>
+        </section>
+
+        <!-- VIEW 6: THEMATIC CODING -->
+        <section id="view-thematic" class="view-pane hidden space-y-4">
+          <div class="card p-5 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="text-lg font-bold">থিমেটিক কোডিং (লিখিত উত্তর বিশ্লেষণ)</h2>
+                <p class="text-xs text-[var(--text-secondary)]">বাংলা কিওয়ার্ড অনুযায়ী খোলা মতামতের স্বয়ংক্রিয় থিম গণনা</p>
+              </div>
+              <select id="th-field" class="field-select th-field-sel" onchange="renderThematic()"></select>
+            </div>
+
+            <div class="card-subtle p-3.5 flex flex-col sm:flex-row gap-2">
+              <input id="th-new-name" class="field-input sm:w-56" placeholder="নতুন থিমের নাম" />
+              <input id="th-new-keys" class="field-input flex-1" placeholder="কিওয়ার্ড (কমা দিয়ে, যেমন: বই,লাইব্রেরি,পড়া)" />
+              <button onclick="addCustomTheme()" class="btn-primary shrink-0">থিম যোগ করুন</button>
+            </div>
+
+            <div id="th-tags" class="flex flex-wrap gap-2"></div>
+            <div class="chart-box"><canvas id="c-thematic"></canvas></div>
+            <div id="th-matches" class="space-y-2 max-h-[340px] overflow-y-auto pr-1"></div>
+          </div>
+        </section>
+
+        <!-- VIEW 7: DATA TABLE, IMPORT & EXPORTS -->
+        <section id="view-records" class="view-pane hidden space-y-4">
+          <div class="card p-5 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="text-lg font-bold">ডাটা টেবিল ও আলাদা এক্সপোর্ট</h2>
+                <p class="text-xs text-[var(--text-secondary)]">রিলোড করলেও আপনার সংরক্ষিত ডাটা সুরক্ষিত থাকবে</p>
+              </div>
+              <div class="rec-filters">
+                <input id="tbl-search" oninput="searchRecords()" class="field-input rec-search" placeholder="সার্চ (ফরম নং, কোড...)" />
+                <select id="tbl-member" onchange="renderRecordsTable()" class="field-select"></select>
+                <select id="tbl-inst" onchange="renderRecordsTable()" class="field-select"></select>
+                <select id="tbl-sort" onchange="renderRecordsTable()" class="field-select" aria-label="সাজানোর ক্রম"><option value="new">নতুন আগে</option><option value="old">পুরনো আগে</option><option value="form">ফরম নম্বর অনুযায়ী</option><option value="low">কম পূর্ণতা আগে</option></select>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-2.5">
+              <button onclick="exportExcel('student')" class="btn-primary">
+                <i data-lucide="download" class="w-4 h-4"></i> শিক্ষার্থী এক্সেল (.xlsx)
+              </button>
+              <button onclick="exportExcel('teacher')" class="btn-amber">
+                <i data-lucide="download" class="w-4 h-4"></i> শিক্ষক এক্সেল (.xlsx)
+              </button>
+              <button onclick="exportCombinedExcel()" class="btn-ghost">
+                <i data-lucide="layers" class="w-4 h-4"></i> সমন্বিত এক্সেল (৪ শিট)
+              </button>
+              <button onclick="exportCSV('student')" class="btn-ghost">
+                <i data-lucide="file-text" class="w-4 h-4"></i> শিক্ষার্থী CSV (UTF-8)
+              </button>
+              <button onclick="exportCSV('teacher')" class="btn-ghost">
+                <i data-lucide="file-text" class="w-4 h-4"></i> শিক্ষক CSV (UTF-8)
+              </button>
+            </div>
+
+            <label class="inline-flex items-center gap-2 text-xs font-semibold text-[var(--text-secondary)] cursor-pointer"><input type="checkbox" id="opt-exclude-demo" checked onchange="setExcludeDemo(this.checked)" class="accent-teal-500 w-4 h-4" /> এক্সপোর্টে ডেমো ডাটা বাদ দিন (প্রস্তাবিত)</label>
+
+            <label id="drop-zone" class="card-subtle p-4 flex flex-col sm:flex-row items-center justify-center gap-2 text-xs text-[var(--text-secondary)] cursor-pointer border-dashed hover:border-[var(--border-strong)]">
+              <i data-lucide="cloud-upload" class="w-5 h-5 text-[var(--accent-teal)]"></i>
+              <span><strong>বাল্ক ইমপোর্ট:</strong> এখানে Excel (`.xlsx`) বা `.csv` ফাইল ড্র্যাগ-ড্রপ বা ক্লিক করে আপলোড করুন</span>
+              <input type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleBulkImport(event)" />
+            </label>
+          </div>
+
+          <div class="card p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="seg-wrap">
+                <button class="seg-btn active" id="tbl-tab-student" onclick="setTableTab('student')">শিক্ষার্থী (<span id="cnt-st">0</span>)</button>
+                <button class="seg-btn" id="tbl-tab-teacher" onclick="setTableTab('teacher')">শিক্ষক (<span id="cnt-tc">0</span>)</button>
+              </div>
+              <span class="text-[11px] text-[var(--text-muted)]">←→ ডানে-বামে স্ক্রল করুন</span>
+            </div>
+            <div id="tbl-status-strip" class="flex flex-wrap items-center gap-2"></div>
+            <div class="table-scroll">
+              <table class="w-full text-sm text-left min-w-[760px]">
+                <thead id="tbl-head" class="text-xs text-[var(--text-secondary)] border-b border-[var(--border)]"></thead>
+                <tbody id="tbl-body" class="divide-y divide-[var(--border)]"></tbody>
+              </table>
+            </div>
+            <div id="tbl-pager" class="flex items-center justify-between gap-2"></div>
+          </div>
+        </section>
+
+        <!-- VIEW 8: SYNC & BACKUP -->
+        <section id="view-sync" class="view-pane hidden space-y-4">
+          <div class="card p-5 space-y-2 border-l-4 border-l-teal-400">
+            <h2 class="text-lg font-bold text-[var(--accent-teal)]">আপনার ডাটা নিরাপদ</h2>
+            <p class="text-sm text-[var(--text-secondary)]">সব ফরম এই ফোনে জমা থাকে, পেজ রিলোড করলেও হারায় না। বাড়তি নিরাপত্তার জন্য নিয়মিত ব্যাকআপ নিন।</p>
+          </div>
+
+          <div class="card p-5 space-y-3">
+            <h3 class="font-bold text-base">Google Sheet সংযোগ</h3>
+            <ul class="text-xs text-[var(--text-secondary)] space-y-1 list-disc pl-4">
+              <li><b>সাবমিট ও সিঙ্ক করুন (ডিফল্ট):</b> ফরম ফোনে সেভ হয়ে সঙ্গে সঙ্গে Google Sheet-এ চলে যায়। নেট না থাকলে পরে নিজেই যায়।</li>
+              <li><b>শুধু ফোনে রাখুন:</b> ফরম আপাতত শুধু এই ফোনে থাকে (পরে সাবমিট করা যাবে)।</li>
+              <li><b>ডাটা কোথায় দেখবেন:</b> Google Sheet-এর নিচের <b><code>Students</code></b> ও <b><code>Teachers</code></b> ট্যাবে ক্লিক করুন (ডিফল্ট <code>Sheet1</code> খালি থাকে)।</li>
+              <li>সবার ফোনে একই URL ও টোকেন দিন — এতে সিঙ্ক ও রিয়েল-টাইম অনলাইন প্রেজেন্স দুটোই চালু হবে।</li>
+            </ul>
+            <div class="gsheet-grid">
+              <div class="min-w-0">
+                <label for="gsheet-url" class="text-xs font-bold block mb-1">Apps Script Web App URL (<code>/exec</code>)</label>
+                <input id="gsheet-url" class="field-input num text-xs" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off" />
+              </div>
+              <div class="min-w-0">
+                <label for="gsheet-token" class="text-xs font-bold block mb-1">গোপন টোকেন (TOKEN)</label>
+                <div class="token-wrap">
+                  <input id="gsheet-token" type="password" class="field-input text-xs" placeholder="গোপন টোকেন" autocomplete="off" aria-label="Apps Script গোপন টোকেন" />
+                  <button type="button" id="gsheet-token-eye" class="btn-ghost !py-2 !px-2.5 text-xs shrink-0" onclick="toggleTokenVis()" aria-label="টোকেন দেখান বা লুকান">দেখান</button>
+                </div>
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-2.5">
+              <button onclick="saveGSheetUrl()" class="btn-primary shrink-0">URL সেভ ও সিঙ্ক চালু</button>
+              <button onclick="pushToGSheet()" class="btn-amber shrink-0">এই ফোনের সব ডাটা পুশ করুন</button>
+            </div>
+          </div>
+
+          <div id="sync-status-host" class="card p-5 space-y-2"></div>
+
+          <div id="health-host" class="card p-5 space-y-2"></div>
+
+          <div class="card p-5 space-y-3">
+            <h3 class="font-bold text-base">JSON ব্যাকআপ, রিস্টোর ও প্রিন্ট রিপোর্ট</h3>
+            <div class="flex flex-wrap gap-2.5">
+              <button onclick="downloadJSONBackup()" class="btn-primary"><i data-lucide="download" class="w-4 h-4"></i> JSON ব্যাকআপ</button>
+              <label class="btn-amber cursor-pointer"><i data-lucide="upload" class="w-4 h-4"></i> JSON রিস্টোর (মার্জ)<input type="file" accept=".json" class="hidden" onchange="restoreJSONBackup(event)" /></label>
+              <button onclick="window.print()" class="btn-ghost"><i data-lucide="printer" class="w-4 h-4"></i> প্রিন্ট রিপোর্ট</button>
+              <button onclick="openClearAllModal()" class="btn-danger"><i data-lucide="trash-2" class="w-4 h-4"></i> সব ডাটা মুছুন</button>
+            </div>
+            <p id="backup-meta" class="text-xs text-[var(--text-muted)] num"></p>
+          </div>
+        </section>
+
+        <!-- Minimal Footer & Dedicated Safe-Bottom Spacer -->
+        <footer class="pt-6 pb-2 text-center text-[11px] font-semibold text-[var(--text-muted)] border-t border-[var(--border)]">
+          BMEPAP v6.0 · দাখিল মাদ্রাসা গবেষণা পোর্টাল
+        </footer>
+        <div class="bottom-safe-spacer" aria-hidden="true"></div>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- Custom Modal -->
+  <div id="modal-root" class="fixed inset-0 z-[110] hidden items-center justify-center p-4" style="background: rgba(0,0,0,0.7);">
+    <div class="card w-full max-w-3xl max-h-[88vh] flex flex-col overflow-hidden">
+      <div class="flex items-center justify-between px-5 py-3.5 border-b border-[var(--border)]">
+        <h3 id="modal-title" class="font-bold text-base"></h3>
+        <button onclick="closeModal()" class="btn-ghost !p-1.5"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div id="modal-body" class="modal-body-scroll p-5 overflow-y-auto space-y-3 text-sm"></div>
+      <div id="modal-footer" class="px-5 py-3 border-t border-[var(--border)] flex justify-end gap-2"></div>
+    </div>
+  </div>
+
+  <div id="toast-wrap" role="status" aria-live="polite"></div>
+
+  <script src="assets/bd-geo.js" defer></script>
+  <script src="assets/sync.js" defer></script>
+  <script src="assets/app.js" defer></script>
+  <script src="assets/scan.js" defer></script>
+</body>
+</html>

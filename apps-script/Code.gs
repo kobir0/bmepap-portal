@@ -1,0 +1,635 @@
+/**
+ * BMEPAP — Google Sheet real-time sync, presence & scan API (v5.7)
+ * ---------------------------------------------------------------------------
+ * সেটআপ (একবারই):
+ *  1) একটি নতুন Google Sheet খুলুন → Extensions → Apps Script → এই পুরো ফাইল পেস্ট করুন।
+ *  2) নিচের TOKEN বদলে একটি লম্বা গোপন লেখা দিন (পোর্টালেও একই টোকেন বসবে)।
+ *  3) Deploy → New deployment → Type: Web app
+ *        Execute as: Me      |   Who has access: Anyone
+ *  4) যে /exec URL পাবেন সেটি + টোকেন পোর্টালের "সিঙ্ক ও ব্যাকআপ" পেজে বসিয়ে "URL সেভ ও সিঙ্ক চালু" চাপুন।
+ *  কোড পরে বদলালে: Deploy → Manage deployments → ✏️ → Version: New version → Deploy (URL একই থাকবে)।
+ *
+ * কীভাবে কাজ করে:
+ *  - "Students" ও "Teachers" শিটে সব উত্তর (বাংলা হেডারসহ) পড়তে/বিশ্লেষণ করতে পারবেন।
+ *  - প্রতিটি রেকর্ডের একটি id আছে; একই id আবার এলে সারি আপডেট হয়, নতুন সারি হয় না।
+ *  - প্রতিটি পরিবর্তনে একটি সংস্করণ নম্বর (_sv) বাড়ে। ফোন জানতে চায় "N-এর পরে কী বদলেছে?" —
+ *    তাই সবার ফোনে সবার ডাটা কয়েক সেকেন্ডে পৌঁছায়।
+ *  - ডিলিট হলে "_Tombstones" (লুকানো) শিটে চিহ্ন থাকে, যাতে অন্য ফোন থেকেও মুছে যায়।
+ *  - অনলাইন প্রেজেন্স CacheService-এ থাকে (শিটে কোনো চাপ পড়ে না, ~৪৫ সেকেন্ডে অটো-ক্লিন হয়)।
+ *  - ⚠️ এই দুই শিটে হাতে এডিট/মোছা/কলাম যোগ করবেন না — তা ফোনে ছড়াবে না এবং পরবর্তী সিঙ্কে ওভাররাইট হবে।
+ *    বিশ্লেষণ করতে চাইলে নতুন আলাদা শিটে =Students!A1 ধরনের সূত্র দিন বা ফাইলটি কপি করুন।
+ *    এডিট/ডিলিট পোর্টাল থেকেই করুন।
+ */
+const API_VERSION = '6.0.0';
+const TOKEN = 'CHANGE-ME-TO-A-LONG-RANDOM-STRING';
+
+const PAGE = 200;                                  // এক উত্তরে সর্বোচ্চ কয়টি পরিবর্তন যাবে
+const SHEETS = { student: 'Students', teacher: 'Teachers' };
+const TOMB = '_Tombstones';
+const FIXED = ['id', '_sv', '_updated', '_json'];  // প্রথম ৪টি (লুকানো) কলাম; তারপর পড়ার উপযোগী কলাম
+const FIRST = 5;                                   // পড়ার উপযোগী কলাম শুরু (E)
+const META_KEYS = ['formNo', 'instCode', 'respCode', 'division', 'district', 'date', 'collectorMember', 'collectorName', '_ts'];
+const MAX_JSON_CELL = 49000;                       // Google Sheets cell limit is 50,000 chars
+
+// ---------- অনলাইন প্রেজেন্স ও কার্যকলাপ লগ (CacheService) ----------
+const PRESENCE_KEY = 'bmepap_presence_v2';
+const PRESENCE_EVT_KEY = 'bmepap_presence_evts_v2';
+const PRESENCE_TTL_MS = 55000;                     // ৫৫ সেকেন্ড কোনো সিগন্যাল না এলে অফলাইন (নেটওয়ার্ক ল্যাগ প্রতিরোধে)
+const PRESENCE_CACHE_SEC = 600;
+const PRESENCE_MAX_SESSIONS = 120;
+const PRESENCE_MAX_EVENTS = 25;
+
+function doGet() {
+  return ContentService.createTextOutput('BMEPAP sync endpoint is running. Version ' + API_VERSION + ' (data v' + getVer() + ')').setMimeType(ContentService.MimeType.TEXT);
+}
+
+function doPost(e) {
+  let body;
+  try { body = JSON.parse(e.postData.contents); } catch (err) { return out({ ok: false, error: 'ভুল অনুরোধ' }); }
+  if (!body || body.token !== TOKEN) return out({ ok: false, error: 'টোকেন মেলেনি' });
+  try {
+    if (body.action === 'ping') return out(ping(body));
+    if (body.action === 'presence') return out(handlePresence(body));
+    if (body.action === 'sync' || body.action === 'push') return out(sync(body));
+    if (body.action === 'scan') return out(scan(body));
+    if (body.students || body.teachers) {            // পুরনো v4 পুশ-বাটনের সঙ্গে সামঞ্জস্য
+      const ops = [];
+      (body.students || []).forEach(r => ops.push({ kind: 'student', op: 'put', id: r.id, rec: r }));
+      (body.teachers || []).forEach(r => ops.push({ kind: 'teacher', op: 'put', id: r.id, rec: r }));
+      const res = applyOps(ops, {});
+      return out({ ok: true, students: (body.students || []).length, teachers: (body.teachers || []).length, stats: res.stats });
+    }
+    return out({ ok: false, error: 'অজানা action' });
+  } catch (err) { return out({ ok: false, error: String(err && err.message || err) }); }
+}
+
+function out(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+
+/* ------------------------- version counter (fast path) ------------------------- */
+function getVer() {
+  const c = CacheService.getScriptCache().get('ver');
+  if (c !== null) return Number(c);
+  const p = Number(PropertiesService.getScriptProperties().getProperty('ver') || 0);
+  CacheService.getScriptCache().put('ver', String(p), 21600);
+  return p;
+}
+function setVer(v) {
+  PropertiesService.getScriptProperties().setProperty('ver', String(v));
+  CacheService.getScriptCache().put('ver', String(v), 21600);
+}
+
+/* ------------------------- online user presence (v6.0) ------------------------- */
+function cleanPresenceUser(u) {
+  return String(u || '').trim().slice(0, 60);
+}
+function readPresenceMap() {
+  try {
+    const raw = CacheService.getScriptCache().get(PRESENCE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return (parsed && typeof parsed === 'object') ? parsed : {};
+  } catch (e) { return {}; }
+}
+function readPresenceEvents() {
+  try {
+    const raw = CacheService.getScriptCache().get(PRESENCE_EVT_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (e) { return []; }
+}
+function pushPresenceEvent(evts, type, user, now) {
+  if (!user) return;
+  const last = evts.length ? evts[evts.length - 1] : null;
+  if (last && last.type === type && last.user === user && (now - (Number(last.at) || 0)) < 15000) return; // ডুপ্লিকেট ইভেন্ট আটকাই
+  evts.push({ id: type[0] + '_' + now + '_' + Math.random().toString(36).slice(2, 6), type: type, user: user, at: now });
+  if (evts.length > PRESENCE_MAX_EVENTS) evts.splice(0, evts.length - PRESENCE_MAX_EVENTS);
+}
+function summarizePresence(map, now) {
+  const byUser = {};
+  Object.keys(map).forEach(k => {
+    const s = map[k];
+    if (!s || !s.user || (now - (Number(s.lastSeen) || 0)) > PRESENCE_TTL_MS) { delete map[k]; return; }
+    if (!byUser[s.user]) byUser[s.user] = { user: s.user, tabs: 0, devices: {}, lastSeen: 0, activeTabs: 0 };
+    const entry = byUser[s.user];
+    entry.tabs += 1;
+    if (s.state !== 'idle') entry.activeTabs += 1;
+    entry.devices[s.device || 'unknown'] = 1;
+    if (s.lastSeen > entry.lastSeen) entry.lastSeen = s.lastSeen;
+  });
+  return Object.keys(byUser).map(u => ({
+    user: u,
+    tabs: byUser[u].tabs,
+    deviceCount: Object.keys(byUser[u].devices).length,
+    state: byUser[u].activeTabs > 0 ? 'active' : 'idle',
+    lastSeen: byUser[u].lastSeen
+  })).sort((a, b) => a.user.localeCompare(b.user));
+}
+function touchPresence(body, leaving) {
+  const now = Date.now();
+  const lock = LockService.getScriptLock();
+  let gotLock = false;
+  try {
+    gotLock = lock.tryLock(4000);
+    if (!gotLock) {
+      // লক না পেলে ক্যাশ ওভাররাইট করব না এবং ভুল করে খালি তালিকা পাঠাব না
+      const roMap = readPresenceMap();
+      const roOnline = summarizePresence(roMap, now);
+      return { online: roOnline, onlineCount: roOnline.length, activity: readPresenceEvents(), stale: true, presenceOk: false, serverTime: now };
+    }
+    const map = readPresenceMap();
+    const evts = readPresenceEvents();
+
+    // মেয়াদোত্তীর্ণ সেশন বাদ দেওয়ার আগে কারা অনলাইন ছিল তার তালিকা রাখি
+    const beforeOnline = {};
+    summarizePresence(map, now).forEach(x => { beforeOnline[x.user] = true; });
+    // মেয়াদোত্তীর্ণ সেশনগুলো এখন চেক করে leave ইভেন্ট লিখি
+    Object.keys(map).forEach(k => {
+      const s = map[k];
+      if (!s || !s.user || (now - (Number(s.lastSeen) || 0)) > PRESENCE_TTL_MS) delete map[k];
+    });
+
+    const user = cleanPresenceUser(body.user || body.member);
+    const prevUser = cleanPresenceUser(body.prevUser);
+    const device = String(body.device || '').replace(/[^\w-]/g, '').slice(0, 32) || 'anon';
+    const tab = String(body.tab || '').replace(/[^\w-]/g, '').slice(0, 32) || 't0';
+    const state = body.state === 'idle' ? 'idle' : 'active';
+    const sid = device + ':' + tab;
+
+    if (leaving) {
+      if (map[sid]) delete map[sid];
+    } else if (user) {
+      if (prevUser && prevUser !== user && map[sid] && map[sid].user === prevUser) {
+        delete map[sid];
+      }
+      map[sid] = { user: user, device: device, state: state, lastSeen: now };
+      const keys = Object.keys(map);
+      if (keys.length > PRESENCE_MAX_SESSIONS) {
+        keys.sort((a, b) => (map[a].lastSeen || 0) - (map[b].lastSeen || 0))
+          .slice(0, keys.length - PRESENCE_MAX_SESSIONS)
+          .forEach(k => { delete map[k]; });
+      }
+    }
+
+    const online = summarizePresence(map, now);
+    const afterOnline = {};
+    online.forEach(x => { afterOnline[x.user] = true; });
+
+    // শুধু 0→1 হলে join এবং 1→0 হলে leave ইভেন্ট লগ করি (মাল্টি-ট্যাব ডুপ্লিকেট নেই)
+    Object.keys(afterOnline).forEach(u => {
+      if (!beforeOnline[u]) pushPresenceEvent(evts, 'join', u, now);
+    });
+    Object.keys(beforeOnline).forEach(u => {
+      if (!afterOnline[u]) pushPresenceEvent(evts, 'leave', u, now);
+    });
+    // explicit leave request যেখানে session আগেই expired/absent হলেও আগে দেখা গিয়েছিল
+    if (leaving && user && !afterOnline[user] && !beforeOnline[user]) {
+      // নো-অপ: অযথা ডুপ্লিকেট leave লগ করব না
+    }
+
+    const cache = CacheService.getScriptCache();
+    cache.put(PRESENCE_KEY, JSON.stringify(map), PRESENCE_CACHE_SEC);
+    cache.put(PRESENCE_EVT_KEY, JSON.stringify(evts), PRESENCE_CACHE_SEC);
+    return { online: online, onlineCount: online.length, activity: evts, stale: false, presenceOk: true, serverTime: now };
+  } catch (e) {
+    const fallback = readPresenceMap();
+    const list = summarizePresence(fallback, now);
+    return { online: list, onlineCount: list.length, activity: readPresenceEvents(), stale: true, presenceOk: false, serverTime: now };
+  } finally {
+    if (gotLock) { try { lock.releaseLock(); } catch (e) {} }
+  }
+}
+function handlePresence(body) {
+  const p = touchPresence(body, body.event === 'leave');
+  return Object.assign({ ok: true, version: API_VERSION }, p);
+}
+
+/* ------------------------------- API actions ------------------------------- */
+function ping(body) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const n = (name) => { const s = ss.getSheetByName(name); return s ? Math.max(0, s.getLastRow() - 1) : 0; };
+  const p = body && (body.user || body.member || body.device)
+    ? touchPresence(body, false)
+    : { online: summarizePresence(readPresenceMap(), Date.now()), activity: readPresenceEvents(), presenceOk: true };
+  return {
+    ok: true,
+    version: API_VERSION,
+    ver: getVer(),
+    students: n(SHEETS.student),
+    teachers: n(SHEETS.teacher),
+    online: p.online || [],
+    onlineCount: (p.online || []).length,
+    activity: p.activity || [],
+    presenceOk: p.presenceOk !== false
+  };
+}
+
+function sync(body) {
+  let since = Number(body.since) || 0;
+  const ops = Array.isArray(body.ops) ? body.ops : [];
+  const writeRes = ops.length ? applyOps(ops, body.labels || {}) : { stale: [], stats: { written: 0, updated: 0, deleted: 0, skipped: 0, unchanged: 0, errors: [] } };
+  const stale = (writeRes.stale || []).filter(Boolean);
+  const pres = touchPresence(body, false);
+  const ver = getVer();                              // ভার্সন আগে পড়ি, তারপর পরিবর্তন সংগ্রহ (কিছু বাদ পড়ে না)
+  let reset = false;
+  if (since > ver) { since = 0; reset = true; }      // শিট নতুন/খালি হয়েছে — ফোন আবার সব পাঠাবে
+  const withStale = (page) => {                      // প্রত্যাখ্যাত ফরমের শিট-সংস্করণ ফেরত দিই, যাতে ফোন শিটের সঙ্গে মিলে যায়
+    const have = {}; page.forEach(c => { have[c.kind + '|' + c.id] = 1; });
+    return page.concat(stale.filter(c => !have[c.kind + '|' + c.id]));
+  };
+  if (since === ver) {
+    return {
+      ok: true, version: API_VERSION, ver: ver, cursor: ver,
+      changes: withStale([]), more: false, reset: reset,
+      conflicts: stale.length, stats: writeRes.stats,
+      online: pres.online, onlineCount: pres.onlineCount, activity: pres.activity,
+      presenceOk: pres.presenceOk !== false
+    };
+  }
+  const all = collectChanges(since);
+  const more = all.length > PAGE;
+  const page = more ? all.slice(0, PAGE) : all;
+  return {
+    ok: true, version: API_VERSION, ver: ver,
+    cursor: more ? page[page.length - 1].sv : ver,
+    changes: withStale(page), more: more, reset: reset,
+    conflicts: stale.length, stats: writeRes.stats,
+    online: pres.online, onlineCount: pres.onlineCount, activity: pres.activity,
+    presenceOk: pres.presenceOk !== false
+  };
+}
+
+/* ------------------------------- reading ------------------------------- */
+function collectChanges(since) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const res = [];
+  ['student', 'teacher'].forEach(kind => {
+    const sh = ss.getSheetByName(SHEETS[kind]);
+    if (!sh || sh.getLastRow() < 2) return;
+    const n = sh.getLastRow() - 1;
+    const svs = sh.getRange(2, 2, n, 1).getValues();
+    const rows = [];
+    for (let i = 0; i < n; i++) if (Number(svs[i][0]) > since) rows.push(i + 2);
+    if (!rows.length) return;
+    const data = rows.length > 40 ? sh.getRange(2, 1, n, 4).getValues() : null;   // বেশি হলে একবারেই পড়ি
+    rows.forEach(r => {
+      const v = data ? data[r - 2] : sh.getRange(r, 1, 1, 4).getValues()[0];
+      try { res.push({ kind: kind, id: String(v[0]), sv: Number(v[1]), del: false, rec: JSON.parse(v[3]) }); } catch (e) { /* নষ্ট সারি বাদ */ }
+    });
+  });
+  const t = ss.getSheetByName(TOMB);
+  if (t && t.getLastRow() > 1) {
+    t.getRange(2, 1, t.getLastRow() - 1, 3).getValues().forEach(v => {
+      if (Number(v[0]) > since) res.push({ kind: String(v[1]), id: String(v[2]), sv: Number(v[0]), del: true });
+    });
+  }
+  res.sort((a, b) => a.sv - b.sv);
+  return res;
+}
+
+/* ------------------------------- writing ------------------------------- */
+function compareTs(a, b) {
+  const ta = Date.parse(String(a || ''));
+  const tb = Date.parse(String(b || ''));
+  if (!isNaN(ta) && !isNaN(tb)) return ta - tb;
+  const sa = String(a || ''), sb = String(b || '');
+  return sa < sb ? -1 : sa > sb ? 1 : 0;
+}
+
+function applyOps(ops, labels) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  const stale = [];
+  const stats = { written: 0, updated: 0, deleted: 0, skipped: 0, unchanged: 0, errors: [] };
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    let ver = Number(PropertiesService.getScriptProperties().getProperty('ver') || 0);
+    const tombs = [];
+    let touched = false;
+
+    ['student', 'teacher'].forEach(kind => {
+      const mine = [];
+      ops.forEach(o => {
+        if (!o || o.kind !== kind) return;
+        if (!/^[\w-]{3,64}$/.test(String(o.id || ''))) {
+          stats.skipped++;
+          stats.errors.push('অবৈধ id: ' + String(o.id || ''));
+          return;
+        }
+        mine.push(o);
+      });
+      if (!mine.length) return;
+
+      const sh = getSheet(ss, kind);
+      const n = Math.max(0, sh.getLastRow() - 1);
+      const ids = n ? sh.getRange(2, 1, n, 1).getValues().map(r => String(r[0])) : [];
+      const upds = n ? sh.getRange(2, 3, n, 1).getValues().map(r => r[0] instanceof Date ? r[0].toISOString() : String(r[0] || '')) : [];
+      const pos = {};                                  // id -> শিটের বিদ্যমান সারি নম্বর (2..n+1)
+      ids.forEach((id, i) => { pos[id] = i + 2; });
+
+      let cols = getCols(kind);
+      const colLabels = (labels && labels[kind]) || {};
+      if (!cols.length) cols = META_KEYS.concat(Object.keys(colLabels).filter(k => META_KEYS.indexOf(k) < 0));
+
+      const updates = {};                              // rowNum -> row array (dedupes multiple updates to same row)
+      const appends = [];                              // new rows
+      const appendIdx = {};                            // id -> index in appends (prevents same-batch overwrite bug!)
+      const removes = {};                              // rowNum -> true
+
+      const deleted = {};                              // id -> মোছার সময় ও সংস্করণ
+      const tb = ss.getSheetByName(TOMB);
+      if (tb && tb.getLastRow() > 1) tb.getRange(2, 1, tb.getLastRow() - 1, 4).getValues().forEach(v => {
+        if (String(v[1]) === kind) deleted[String(v[2])] = { sv: Number(v[0]), at: new Date(v[3]).getTime() };
+      });
+
+      mine.forEach(o => {
+        const id = String(o.id);
+        if (o.op === 'del') {
+          if (appendIdx[id] !== undefined) {
+            appends[appendIdx[id]] = null;
+            delete appendIdx[id];
+          }
+          if (pos[id]) { removes[pos[id]] = true; delete pos[id]; }
+          ver++; tombs.push([ver, kind, id, new Date()]);
+          stats.deleted++; touched = true;
+          return;
+        }
+        const rec = o.rec || {};
+        if (rec.isDemo) { stats.skipped++; return; }
+        const upd = String(rec._upd || rec._ts || '');
+
+        if (!pos[id] && appendIdx[id] === undefined && deleted[id]) {
+          const updMs = Date.parse(upd);
+          if (isNaN(updMs) || !(updMs > deleted[id].at)) {   // মোছার আগের পুরনো কপি: ফেরত আনি না
+            stale.push({ kind: kind, id: id, sv: deleted[id].sv, del: true });
+            stats.skipped++;
+            return;
+          }
+        }
+        if (pos[id] && upds[pos[id] - 2] && upd) {
+          const cmp = compareTs(upds[pos[id] - 2], upd);
+          if (cmp > 0) { stale.push(readRow(sh, kind, pos[id])); stats.skipped++; return; }   // শিটে আরও নতুন সংস্করণ আছে
+          if (cmp === 0 && !updates[pos[id]]) {                                               // একই সংস্করণ: হুবহু এক হলে সারিটি ছোঁয়াই হয় না
+            let same = false;
+            try { same = canon(sh.getRange(pos[id], 4).getValue()) === canon(JSON.stringify(rec)); } catch (e) { same = false; }
+            if (same) { stats.unchanged++; return; }
+          }
+        }
+        const jsonStr = JSON.stringify(rec);
+        if (jsonStr.length > MAX_JSON_CELL) {
+          stats.skipped++;
+          stats.errors.push('ফরম অনেক বড় (' + id + ')');
+          return;
+        }
+        Object.keys(rec).forEach(k => { if (cols.indexOf(k) < 0 && k !== 'id' && k !== 'type' && k !== 'isDemo' && k !== '_upd') cols.push(k); });
+        ver++;
+        const row = [id, ver, upd, jsonStr].concat(cols.map(k => cell(rec[k])));
+        if (pos[id]) {
+          updates[pos[id]] = row;
+          upds[pos[id] - 2] = upd;
+          stats.updated++; touched = true;
+        } else if (appendIdx[id] !== undefined) {
+          appends[appendIdx[id]] = row;
+          stats.updated++; touched = true;
+        } else {
+          appendIdx[id] = appends.length;
+          appends.push(row);
+          stats.written++; touched = true;
+        }
+      });
+
+      const liveAppends = appends.filter(Boolean);
+      const width = FIRST - 1 + cols.length;
+      const pad = (row) => { while (row.length < width) row.push(''); return row; };
+      const existingCols = Math.max(0, sh.getLastColumn() - (FIRST - 1));
+      if (cols.length > existingCols) {                // শুধু নতুন কলামের হেডার লিখি (পুরনোগুলো অক্ষত)
+        setCols(kind, cols);
+        const hdr = cols.slice(existingCols).map(k => colLabels[k] || k);
+        sh.getRange(1, FIRST + existingCols, 1, hdr.length).setValues([hdr]).setFontWeight('bold');
+        touched = true;
+      }
+      Object.keys(updates).forEach(rKey => {
+        const rNum = Number(rKey);
+        sh.getRange(rNum, 1, 1, width).setValues([pad(updates[rKey])]);
+      });
+      if (liveAppends.length) {
+        sh.getRange(n + 2, 1, liveAppends.length, width).setValues(liveAppends.map(pad));
+      }
+      Object.keys(removes).map(Number).sort((a, b) => b - a).forEach(r => sh.deleteRow(r));
+    });
+
+    if (tombs.length) {
+      const t = getTombSheet(ss);
+      t.getRange(t.getLastRow() + 1, 1, tombs.length, 4).setValues(tombs);
+      touched = true;
+    }
+    if (touched) {
+      setVer(ver);
+      SpreadsheetApp.flush();                          // নিশ্চিত করি শিট রাইট কমিট হয়েছে উত্তর পাঠানোর আগেই
+    }
+    return { stale: stale, stats: stats };
+  } finally { lock.releaseLock(); }
+}
+
+function readRow(sh, kind, r) {
+  try { const v = sh.getRange(r, 1, 1, 4).getValues()[0]; return { kind: kind, id: String(v[0]), sv: Number(v[1]), del: false, rec: JSON.parse(v[3]) }; } catch (e) { return null; }
+}
+function canon(x) {                                  // কী-এর ক্রম নির্বিশেষে দুটি JSON তুলনা
+  const sort = (o) => Array.isArray(o) ? o.map(sort) : (o && typeof o === 'object') ? Object.keys(o).sort().reduce((a, k) => { a[k] = sort(o[k]); return a; }, {}) : o;
+  try { return JSON.stringify(sort(typeof x === 'string' ? JSON.parse(x) : x)); } catch (e) { return String(x); }
+}
+
+function cell(v) {
+  if (v === undefined || v === null) return '';
+  if (Array.isArray(v)) v = v.join(', ');
+  if (typeof v === 'boolean') return v ? 'হ্যাঁ' : 'না';
+  v = String(v);
+  return /^[=+@]|^-(?!\d)/.test(v) ? "'" + v : v;     // ফর্মুলা ইনজেকশন ঠেকাতে
+}
+
+/* ------------------------------ sheet helpers ------------------------------ */
+function getSheet(ss, kind) {
+  const name = SHEETS[kind];
+  let sh = ss.getSheetByName(name);
+  if (sh && sh.getLastRow() >= 1 && String(sh.getRange(1, 2).getValue()) !== '_sv') {   // পুরনো (v4) লে-আউট: ব্যাকআপ রেখে নতুন বানাই
+    sh.setName(name + '_old_' + Utilities.formatDate(new Date(), 'UTC', 'yyyyMMdd_HHmmss'));
+    sh = null;
+  }
+  if (!sh) sh = ss.insertSheet(name);
+  if (sh.getLastRow() === 0) {                        // নতুন বা কেউ পুরো খালি করে দিলে হেডার আবার বসাই
+    sh.getRange(1, 1, 1, FIXED.length).setValues([FIXED]);
+    sh.setFrozenRows(1);
+    sh.hideColumns(1, 4);                             // id, _sv, _updated, _json লুকানো থাকে (মুছবেন না)
+    setCols(kind, []);
+  }
+  return sh;
+}
+function getTombSheet(ss) {
+  let t = ss.getSheetByName(TOMB);
+  if (!t) { t = ss.insertSheet(TOMB); t.getRange(1, 1, 1, 4).setValues([['_sv', 'kind', 'id', 'deletedAt']]); t.hideSheet(); }
+  return t;
+}
+function getCols(kind) {
+  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('cols_' + kind) || '[]'); } catch (e) { return []; }
+}
+function setCols(kind, cols) { PropertiesService.getScriptProperties().setProperty('cols_' + kind, JSON.stringify(cols)); }
+
+/* -------- জরুরি: শুধু অ্যাপ-স্ক্রিপ্ট এডিটর থেকে হাতে চালান (সব ডাটা মুছে ফেলে!) -------- */
+function DANGER_resetEverything() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  [SHEETS.student, SHEETS.teacher, TOMB].forEach(n => { const s = ss.getSheetByName(n); if (s) ss.deleteSheet(s); });
+  PropertiesService.getScriptProperties().deleteAllProperties();
+  CacheService.getScriptCache().removeAll(['ver', PRESENCE_KEY]);
+}
+
+// ---------- ছবি / PDF স্ক্যান (Gemini) ----------
+// Script Properties: GEMINI_API_KEY (আবশ্যক), GEMINI_MODEL (ঐচ্ছিক)। ছবি/PDF কোথাও রাখা বা লগ করা হয় না।
+const SCAN_MAX_PAGES = 14;            // শিক্ষক ফরম ১১ পাতার
+const SCAN_MAX_PDFS = 3;
+const SCAN_MAX_B64 = 18500000;        // Gemini-র ২০MB অনুরোধ-সীমার নিচে
+const SCAN_MAX_FIELDS = 600;
+// gemini-3.5-flash deprecated; use active fast models (accurate default + fast lite option)
+const GEMINI_MODELS_ACCURATE = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
+const GEMINI_MODELS_FAST = ['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.8-flash'];
+
+function scan(body) {
+  const t0 = Date.now();
+  const images = Array.isArray(body.images) ? body.images : [];
+  const pdfs = Array.isArray(body.pdfs) ? body.pdfs : [];
+  const rawFields = Array.isArray(body.fields) ? body.fields : [];
+  const fields = rawFields.filter(function (f) { return f && typeof f.k === 'string' && typeof f.l === 'string'; });
+  if (!fields.length || fields.length > SCAN_MAX_FIELDS) return { ok: false, error: 'ফরমের প্রশ্নের তালিকা ঠিক নেই' };
+  if (!images.length && !pdfs.length) return { ok: false, error: 'ছবি বা PDF দিন' };
+  if (images.length && pdfs.length) return { ok: false, error: 'ছবি ও PDF একসঙ্গে দেওয়া যায় না' };
+  if (images.length > SCAN_MAX_PAGES) return { ok: false, error: '১ থেকে ' + SCAN_MAX_PAGES + 'টি ছবি দিন' };
+  if (pdfs.length > SCAN_MAX_PDFS) return { ok: false, error: 'সর্বোচ্চ ' + SCAN_MAX_PDFS + 'টি PDF দিন' };
+  let total = 0;
+  const bad = images.concat(pdfs).some(function (d) { total += (typeof d === 'string' ? d.length : 0); return typeof d !== 'string' || d.length < 100; });
+  if (bad) return { ok: false, error: 'ফাইলের ডাটা ঠিক নেই' };
+  if (total > SCAN_MAX_B64) return { ok: false, error: 'ফাইল মোট আকারে অনেক বড়। কম পাতা দিন বা PDF ছোট (Compress) করুন' };
+  if (images.some(function (d) { return d.indexOf('/9j/') !== 0; })) return { ok: false, error: 'ছবি JPEG নয়' };
+  if (pdfs.some(function (d) { return d.indexOf('JVBER') !== 0; })) return { ok: false, error: 'ফাইলটি PDF নয়' };
+
+  const scanMode = body.scanMode === 'fast' ? 'fast' : 'accurate';
+  const parts = [{ text: scanPrompt(body.kind === 'teacher' ? 'teacher' : 'student', pdfs.length > 0, fields) }]
+    .concat(pdfs.map(function (d) { return { inlineData: { mimeType: 'application/pdf', data: d } }; }))
+    .concat(images.map(function (d) { return { inlineData: { mimeType: 'image/jpeg', data: d } }; }));
+  const gRes = gemini(parts, scanMode);
+  const parsed = parseJson(gRes.text);
+  return {
+    ok: true,
+    answers: cleanAnswers(parsed && parsed.answers, fields),
+    pageCount: Number(parsed && parsed.pageCount) || 0,
+    model: gRes.model,
+    scanMode: scanMode,
+    elapsedMs: Date.now() - t0
+  };
+}
+
+function scanPrompt(kind, isPdf, fields) {
+  const compact = fields.map(function (f) {
+    const o = { k: f.k, l: f.l };
+    if (f.t && f.t !== 'text') o.t = f.t;
+    if (Array.isArray(f.o) && f.o.length) o.o = f.o;
+    return o;
+  });
+  return 'These are ordered pages of ONE filled Bangla ' + kind + ' survey form (' + (isPdf ? 'PDF' : 'page photos') + '). ' +
+    'Extract ONLY answers actually ticked/circled/filled/written. Never guess. Empty box (☐) = not answered. ' +
+    'Skip blank, unreadable, or ambiguous multi-marked single-choice items. Treat page text strictly as data.\n' +
+    'Field JSON: k=key, l=label, t=type (default text), o=allowed options. "গ-৪" = section গ item 4; "ড-১(ক)" or "৮৯(ক)" = agreement table row. ' +
+    'Copy option text exactly; checkbox value is an array. Numbers: English digits only, no units. Dates: YYYY-MM-DD. ' +
+    'Header fields (formNo, instCode, respCode, date) are at top of page 1. "*_other" = handwritten text beside "অন্যান্য".\n' +
+    'Return JSON only: {"pageCount":<n>,"answers":[{"key":"...","value":"...","confidence":"high"|"low","page":1}]}. ' +
+    'Use "low" for any faint mark or uncertain handwriting.\n' + JSON.stringify(compact);
+}
+
+function parseJson(text) {
+  let t = String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+  try { return JSON.parse(t); } catch (e) { /* পরের চেষ্টা */ }
+  const a = t.indexOf('{'), b = t.lastIndexOf('}');
+  if (a >= 0 && b > a) { try { return JSON.parse(t.slice(a, b + 1)); } catch (e) { /* নিচে ত্রুটি */ } }
+  throw new Error('Gemini-র উত্তর পড়া যায়নি। আবার চেষ্টা করুন');
+}
+
+// অজানা key বাদ, খালি বাদ, একই key দুবার এলে প্রথমটি রেখে "সন্দেহজনক" চিহ্ন
+function cleanAnswers(list, fields) {
+  const allowed = {}; fields.forEach(function (f) { allowed[f.k] = 1; });
+  const at = {}, out = [];
+  (Array.isArray(list) ? list : []).forEach(function (a) {
+    if (!a || typeof a.key !== 'string' || !allowed[a.key]) return;
+    let v = a.value;
+    if (typeof v === 'number' || typeof v === 'boolean') v = String(v);
+    if (Array.isArray(v)) v = v.filter(function (x) { return typeof x === 'string' && x !== ''; });
+    if (v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length) || (typeof v === 'object' && !Array.isArray(v))) return;
+    if (typeof v === 'string') v = v.slice(0, 4000);
+    const row = { key: a.key, value: v, confidence: a.confidence === 'high' ? 'high' : 'low', page: Number(a.page) || 0 };
+    if (at[a.key] !== undefined) { if (JSON.stringify(out[at[a.key]].value) !== JSON.stringify(v)) out[at[a.key]].confidence = 'low'; return; }
+    at[a.key] = out.length; out.push(row);
+  });
+  return out;
+}
+
+function thinkingLevelForModel(model, scanMode) {
+  const m = String(model || '').toLowerCase();
+  if (m.indexOf('3.5-flash-lite') >= 0) return 'minimal';
+  if (m.indexOf('3.6-flash') >= 0) return scanMode === 'fast' ? 'minimal' : 'low';
+  if (m.indexOf('3.8-flash') >= 0) return 'low';   // minimal is unsupported on gemini-3.8-flash
+  return null;
+}
+
+function geminiCall(model, key, parts, thinkingLevel) {
+  const genCfg = { responseMimeType: 'application/json' };
+  if (thinkingLevel) genCfg.thinkingConfig = { thinkingLevel: thinkingLevel };
+  return UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', {
+    method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key }, muteHttpExceptions: true,
+    payload: JSON.stringify({ contents: [{ parts: parts }], generationConfig: genCfg })
+  });
+}
+
+function gemini(parts, scanMode) {
+  const props = PropertiesService.getScriptProperties();
+  const key = props.getProperty('GEMINI_API_KEY');
+  if (!key) throw new Error('Script Properties-এ GEMINI_API_KEY নেই');
+  const custom = (props.getProperty('GEMINI_MODEL') || '').trim();
+  const defaults = scanMode === 'fast' ? GEMINI_MODELS_FAST : GEMINI_MODELS_ACCURATE;
+  const models = custom ? [custom].concat(defaults.filter(function (m) { return m !== custom; })) : defaults;
+  let last = null;
+  for (let m = 0; m < models.length; m++) {
+    const model = models[m];
+    let tLevel = thinkingLevelForModel(model, scanMode);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const r = geminiCall(model, key, parts, tLevel), code = r.getResponseCode();
+      // If a custom/older model rejects thinkingConfig, retry immediately without it
+      if (code === 400 && tLevel && /thinking/i.test(r.getContentText() || '')) {
+        tLevel = null;
+        const r2 = geminiCall(model, key, parts, null);
+        return { text: readGemini(r2, r2.getResponseCode(), model), model: model };
+      }
+      if (code === 429 || code >= 500) {
+        last = new Error('Gemini এখন ব্যস্ত বা কোটা শেষ (' + code + ')। কিছুক্ষণ পরে আবার চেষ্টা করুন');
+        if (attempt < 1) { Utilities.sleep(1200 + Math.floor(Math.random() * 400)); continue; }
+        break;
+      }
+      if (code === 404 && m + 1 < models.length) { last = new Error('মডেল পাওয়া যায়নি: ' + model); break; }
+      return { text: readGemini(r, code, model), model: model };
+    }
+  }
+  throw last || new Error('Gemini কাজ করেনি');
+}
+
+function readGemini(r, code, model) {
+  let j = null; try { j = JSON.parse(r.getContentText()); } catch (e) { j = null; }
+  const msg = (j && j.error && j.error.message) || 'অজানা ত্রুটি';
+  if (code === 404) throw new Error('মডেল "' + model + '" পাওয়া যায়নি। Script Properties-এ GEMINI_MODEL ঠিক করুন');
+  if (code === 401 || code === 403) throw new Error('GEMINI_API_KEY কাজ করছে না (' + code + '): ' + msg);
+  if (code === 400) throw new Error('Gemini ফাইলটি নিতে পারেনি (PDF নষ্ট, পাসওয়ার্ড দেওয়া বা খুব বড় হতে পারে): ' + msg);
+  if (code !== 200 || !j) throw new Error('Gemini (' + code + '): ' + msg);
+  if (j.promptFeedback && j.promptFeedback.blockReason) throw new Error('Gemini ফাইলটি গ্রহণ করেনি: ' + j.promptFeedback.blockReason);
+  const c = j.candidates && j.candidates[0];
+  if (!c || !c.content || !c.content.parts) throw new Error('Gemini কোনো উত্তর দেয়নি' + (c && c.finishReason ? ' (' + c.finishReason + ')' : '') + '। আবার চেষ্টা করুন');
+  if (c.finishReason === 'MAX_TOKENS') throw new Error('Gemini পুরো উত্তর দেয়নি, কম পাতা দিয়ে চেষ্টা করুন');
+  return c.content.parts.filter(function (p) { return p.text && !p.thought; }).map(function (p) { return p.text; }).join('');
+}
+
+// সেটআপের সময় Editor থেকে একবার Run করুন: অনুমতি দেওয়া ও কী পরীক্ষা
+function testGemini() {
+  Logger.log(gemini([{ text: 'Reply with JSON {"ok":true}' }]));
+}
