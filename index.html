@@ -24,10 +24,10 @@
     :root {
       --font-bn: 'Hind Siliguri', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
       --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-      --badge-safe-bottom: 16px;
+      --badge-safe-bottom: 108px;
     }
     @media (max-width: 768px) {
-      :root { --badge-safe-bottom: 12px; }
+      :root { --badge-safe-bottom: 132px; }
     }
     html {
       scroll-padding-bottom: calc(var(--badge-safe-bottom) + 20px);
@@ -791,14 +791,18 @@ tbody tr:hover { background: color-mix(in srgb, var(--accent-teal) 5%, transpare
       padding-bottom: calc(var(--badge-safe-bottom) + env(safe-area-inset-bottom, 0px));
     }
     .view-pane {
-      padding-bottom: 8px;
+      padding-bottom: 32px;
     }
     .modal-body-scroll {
       padding-bottom: calc(var(--badge-safe-bottom) + env(safe-area-inset-bottom, 0px));
     }
     .bottom-safe-spacer {
-      display: none;
-      height: 0;
+      height: 84px;
+      width: 100%;
+      flex-shrink: 0;
+    }
+    @media (max-width: 768px) {
+      .bottom-safe-spacer { height: 100px; }
     }
     .app-footer {
       margin-top: 12px;
@@ -1026,7 +1030,10 @@ tbody tr:hover { background: color-mix(in srgb, var(--accent-teal) 5%, transpare
         </div>
         <div class="text-[var(--text-muted)] num" id="db-footer-counts">শিক্ষার্থী: 0 • শিক্ষক: 0</div>
         <div class="flex flex-wrap items-center gap-1.5"><div id="net-pill" class="net-pill on">অনলাইন</div><button type="button" id="sync-pill" onclick="Sync.syncNow(true)" class="net-pill off" style="border:0;cursor:pointer">সিঙ্ক বন্ধ</button></div>
-        <button id="install-btn" type="button" onclick="installApp()" class="hidden btn-ghost !py-1 !px-2.5 text-[11px] mt-1.5">ফোনে অ্যাপ হিসেবে ইনস্টল করুন</button>
+        <a id="install-btn" href="downloads/BMEPAP-v6.0.2.apk" download="BMEPAP-v6.0.2.apk" class="btn-primary !py-1.5 !px-2.5 text-[11px] mt-1.5 w-full justify-center" title="Android APK সরাসরি ডাউনলোড করুন (3.4 MB)">
+          <i data-lucide="download" class="w-3.5 h-3.5 shrink-0"></i>
+          <span>ফোনে অ্যাপ ইন্সটল করুন</span>
+        </a>
       </div>
     </aside>
 
@@ -1316,11 +1323,12 @@ tbody tr:hover { background: color-mix(in srgb, var(--accent-teal) 5%, transpare
           </div>
         </section>
 
-        <!-- Minimal Footer -->
+        <!-- Minimal Footer & Dedicated Safe-Bottom Spacer -->
         <footer class="app-footer">
           <div class="app-footer-meta">BMEPAP v6.0 · দাখিল মাদ্রাসা গবেষণা পোর্টাল</div>
           <div class="app-footer-credit">Developed by <span>@KOBIR</span></div>
         </footer>
+        <div class="bottom-safe-spacer" aria-hidden="true"></div>
 
       </main>
     </div>

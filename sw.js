@@ -1,5 +1,5 @@
 /* BMEPAP service worker: app shell precache + runtime cache. Bump VERSION on every deploy. */
-const VERSION = 'bmepap-v6.0.2';
+const VERSION = 'bmepap-v6.0.3';
 const SHELL = ['./', 'index.html', 'assets/bd-geo.js', 'assets/app.js', 'assets/sync.js', 'assets/scan.js', 'assets/icons.js', 'assets/tailwind.css', 'assets/fonts.css',
   'assets/vendor/chart.umd.js', 'assets/fonts/hind-siliguri-bengali-400-normal.woff2', 'assets/fonts/hind-siliguri-bengali-600-normal.woff2',
   'assets/fonts/hind-siliguri-bengali-700-normal.woff2', 'assets/fonts/hind-siliguri-latin-400-normal.woff2', 'assets/fonts/hind-siliguri-latin-600-normal.woff2',
@@ -17,6 +17,7 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const req = e.request, url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== location.origin) return;   // never touch Google Apps Script / other sites
+  if (/\.apk$/i.test(url.pathname) || url.pathname.startsWith('/downloads/')) return;   // stream APK directly without caching
   if (req.mode === 'navigate') {
     // network first, but fall back to the cached page after 3.5 s so slow mobile data never shows a blank screen
     e.respondWith(new Promise((resolve) => {

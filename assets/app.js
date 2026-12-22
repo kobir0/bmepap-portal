@@ -3150,11 +3150,18 @@
     // INIT (v4): offline support, install prompt, drag-drop, keyboard
     // =========================================================================
     let deferredInstall = null;
-    window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstall = e; document.getElementById('install-btn')?.classList.remove('hidden'); });
+    window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstall = e; });
+    try {
+      if (window.AndroidBridge && typeof window.AndroidBridge.isNativeApp === 'function' && window.AndroidBridge.isNativeApp()) {
+        document.getElementById('install-btn')?.classList.add('hidden');
+      }
+    } catch (e) {}
     async function installApp() {
-      if (!deferredInstall) return showToast('ব্রাউজারের মেনু থেকে "হোম স্ক্রিনে যোগ করুন" বেছে নিন', 'info');
-      deferredInstall.prompt(); await deferredInstall.userChoice; deferredInstall = null;
-      document.getElementById('install-btn')?.classList.add('hidden');
+      if (deferredInstall) { deferredInstall.prompt(); await deferredInstall.userChoice; deferredInstall = null; return; }
+      const a = document.createElement('a');
+      a.href = 'downloads/BMEPAP-v6.0.2.apk';
+      a.download = 'BMEPAP-v6.0.2.apk';
+      a.click();
     }
     function updateNet() {
       const el = document.getElementById('net-pill'); if (!el) return;
