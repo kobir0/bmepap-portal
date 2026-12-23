@@ -80,14 +80,17 @@ function toPublicUser(u: {
   };
 }
 
+const ENV_GSHEET_URL = String(import.meta.env.VITE_GSHEET_URL || '').trim();
+const ENV_GSHEET_TOKEN = String(import.meta.env.VITE_GSHEET_TOKEN || '').trim();
+
 function loadSyncConfig(): SyncConfig {
   try {
     const raw = localStorage.getItem(LS_SYNC);
     if (raw) {
       const p = JSON.parse(raw);
       return {
-        gsheetUrl: typeof p.gsheetUrl === 'string' ? p.gsheetUrl : '',
-        gsheetToken: typeof p.gsheetToken === 'string' ? p.gsheetToken : '',
+        gsheetUrl: typeof p.gsheetUrl === 'string' && p.gsheetUrl.trim() ? p.gsheetUrl.trim() : ENV_GSHEET_URL,
+        gsheetToken: typeof p.gsheetToken === 'string' && p.gsheetToken.trim() ? p.gsheetToken.trim() : ENV_GSHEET_TOKEN,
         autoSync: typeof p.autoSync === 'boolean' ? p.autoSync : true,
         lastSyncAt: typeof p.lastSyncAt === 'number' ? p.lastSyncAt : undefined,
         lastVersion: typeof p.lastVersion === 'string' ? p.lastVersion : undefined,
@@ -95,7 +98,7 @@ function loadSyncConfig(): SyncConfig {
       };
     }
   } catch { /* ignore */ }
-  return { gsheetUrl: '', gsheetToken: '', autoSync: true, cursor: 0 };
+  return { gsheetUrl: ENV_GSHEET_URL, gsheetToken: ENV_GSHEET_TOKEN, autoSync: true, cursor: 0 };
 }
 
 function loadTheme(): 'dark' | 'light' {
@@ -333,7 +336,24 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   updateSyncConfig: (partial) => {
-    const next = { ...get().syncConfig, ...partial };
+    const s = get().session;
+    const isExec = s?.role === 'executive';
+    const cur = get().syncConfig;
+    const safePartial: Partial<SyncConfig> = isExec
+      ? partial
+      : {
+          // Non-executives can only update runtime sync cursor/timestamp/version — URL, TOKEN & autoSync stay locked!
+          ...(partial.cursor !== undefined ? { cursor: partial.cursor } : {}),
+          ...(partial.lastSyncAt !== undefined ? { lastSyncAt: partial.lastSyncAt } : {}),
+          ...(partial.lastVersion !== undefined ? { lastVersion: partial.lastVersion } : {}),
+        };
+    const next: SyncConfig = {
+      ...cur,
+      ...safePartial,
+      gsheetUrl: safePartial.gsheetUrl ?? (cur.gsheetUrl || ENV_GSHEET_URL),
+      gsheetToken: safePartial.gsheetToken ?? (cur.gsheetToken || ENV_GSHEET_TOKEN),
+      autoSync: isExec && safePartial.autoSync !== undefined ? safePartial.autoSync : s?.role === 'admin' ? true : cur.autoSync,
+    };
     try { localStorage.setItem(LS_SYNC, JSON.stringify(next)); } catch { /* ignore */ }
     set({ syncConfig: next });
   },
@@ -408,7 +428,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   canEditRecord: (rec) => {
     const s = get().session;
     if (!s) return false;
-    if (s.role === 'admin') return true;
+    if (s.role === 'executive' || s.role === 'admin') return true;
     if (s.role === 'operator') {
       if (rec.isDemo) return false;
       return rec.createdByUserId === s.id || (!!s.operatorKey && rec.collectorMember === s.operatorKey);

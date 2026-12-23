@@ -16,7 +16,8 @@ export function ProtectedRoute({ allow, children }: Props) {
     return <Navigate to="/auth/signin" state={{ from: location.pathname }} replace />;
   }
   if (!allow.includes(session.role)) {
-    return <Navigate to={session.role === 'visitor' ? '/visitor' : '/app/dashboard'} replace />;
+    const fallback = session.role === 'visitor' ? '/visitor' : '/app/dashboard';
+    return <Navigate to={fallback} replace />;
   }
   return <>{children}</>;
 }

@@ -822,6 +822,30 @@ textarea {
   }
 }
 
+.new-form-dropdown {
+  position: absolute;
+  right: 0;
+  left: auto;
+  top: 40px;
+  min-width: 205px;
+  max-width: calc(100vw - 32px);
+  padding: 6px;
+  z-index: 95;
+  background: var(--surface-solid);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+@media (max-width: 780px) {
+  .new-form-dropdown {
+    left: 0;
+    right: auto;
+    min-width: 196px;
+  }
+}
+
 .nav-section-label {
   padding: 16px 16px 6px;
   font-size: 0.68rem;

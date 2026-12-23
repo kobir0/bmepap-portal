@@ -27,8 +27,8 @@ export function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
 
   const routeForRole = (role: string) => {
     if (from && !from.startsWith('/auth')) return from;
-    if (role === 'admin') return '/admin/overview';
-    if (role === 'operator') return '/app/dashboard';
+    if (role === 'executive' || role === 'admin') return '/admin/overview';
+    if (role === 'supervisor' || role === 'operator') return '/app/dashboard';
     return '/visitor';
   };
 

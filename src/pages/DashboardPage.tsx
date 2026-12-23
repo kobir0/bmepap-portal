@@ -338,21 +338,7 @@ export function DashboardPage() {
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: 4, scale: 0.96 }}
                     transition={{ type: 'spring', stiffness: 380, damping: 28 }}
-                    className="surface"
-                    style={{
-                      position: 'absolute',
-                      right: 0,
-                      top: 40,
-                      minWidth: 205,
-                      padding: 6,
-                      zIndex: 95,
-                      background: 'var(--surface-solid)',
-                      border: '1px solid var(--border-strong)',
-                      boxShadow: 'var(--shadow-lg)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 4,
-                    }}
+                    className="surface new-form-dropdown"
                   >
                     <button
                       type="button"

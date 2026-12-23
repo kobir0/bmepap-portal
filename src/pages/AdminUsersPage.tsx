@@ -81,8 +81,10 @@ export function AdminUsersPage() {
             <input className="input" type="password" placeholder="পাসওয়ার্ড (৬+)" required minLength={6} value={newPw} onChange={(e) => setNewPw(e.target.value)} />
             <select className="select" value={newRole} onChange={(e) => setNewRole(e.target.value as UserRole)}>
               <option value="operator">Operator</option>
+              <option value="supervisor">Supervisor</option>
               <option value="visitor">Visitor</option>
               <option value="admin">Admin</option>
+              {session?.role === 'executive' && <option value="executive">Executive</option>}
             </select>
             {newRole === 'operator' && (
               <select className="select" value={newOpKey} onChange={(e) => setNewOpKey(e.target.value)}>
@@ -106,45 +108,50 @@ export function AdminUsersPage() {
                 </tr>
               </thead>
               <tbody>
-                {users.map((u) => (
-                  <tr key={u.id}>
-                    <td>
-                      <div style={{ fontWeight: 700 }}>{u.name}</div>
-                      <div className="xs muted mono">{u.email}</div>
-                    </td>
-                    <td>
-                      <select
-                        className="select"
-                        style={{ width: 120, padding: '6px 8px' }}
-                        value={u.role}
-                        disabled={u.id === session?.id}
-                        onChange={(e) => updateUser(u, { role: e.target.value as UserRole }, `রোল → ${e.target.value}`)}
-                      >
-                        <option value="admin">admin</option>
-                        <option value="operator">operator</option>
-                        <option value="visitor">visitor</option>
-                      </select>
-                    </td>
-                    <td className="mono xs">
-                      {u.operatorKey ? formatSerialRange('student', u.operatorKey) : '—'}
-                    </td>
-                    <td><span className={`badge ${statusBadge(u.status)}`}>{u.status}</span></td>
-                    <td>
-                      <div style={{ display: 'flex', gap: 6 }}>
-                        {u.status !== 'active' && (
-                          <button type="button" className="btn btn-primary btn-sm" onClick={() => updateUser(u, { status: 'active' }, 'সক্রিয় করা হয়েছে')}>
-                            <CheckCircle2 size={13} /> অনুমোদন
-                          </button>
-                        )}
-                        {u.status === 'active' && u.id !== session?.id && (
-                          <button type="button" className="btn btn-danger btn-sm" onClick={() => updateUser(u, { status: 'suspended' }, 'স্থগিত করা হয়েছে')}>
-                            <Ban size={13} /> স্থগিত
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                {users.map((u) => {
+                  const lockedExec = u.role === 'executive' && session?.role !== 'executive';
+                  return (
+                    <tr key={u.id}>
+                      <td>
+                        <div style={{ fontWeight: 700 }}>{u.name}</div>
+                        <div className="xs muted mono">{u.email}</div>
+                      </td>
+                      <td>
+                        <select
+                          className="select"
+                          style={{ width: 132, padding: '6px 8px' }}
+                          value={u.role}
+                          disabled={u.id === session?.id || lockedExec}
+                          onChange={(e) => updateUser(u, { role: e.target.value as UserRole }, `রোল → ${e.target.value}`)}
+                        >
+                          {session?.role === 'executive' || u.role === 'executive' ? <option value="executive">executive</option> : null}
+                          <option value="admin">admin</option>
+                          <option value="supervisor">supervisor</option>
+                          <option value="operator">operator</option>
+                          <option value="visitor">visitor</option>
+                        </select>
+                      </td>
+                      <td className="mono xs">
+                        {u.operatorKey ? formatSerialRange('student', u.operatorKey) : '—'}
+                      </td>
+                      <td><span className={`badge ${statusBadge(u.status)}`}>{u.status}</span></td>
+                      <td>
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          {!lockedExec && u.status !== 'active' && (
+                            <button type="button" className="btn btn-primary btn-sm" onClick={() => updateUser(u, { status: 'active' }, 'সক্রিয় করা হয়েছে')}>
+                              <CheckCircle2 size={13} /> অনুমোদন
+                            </button>
+                          )}
+                          {!lockedExec && u.status === 'active' && u.id !== session?.id && (
+                            <button type="button" className="btn btn-danger btn-sm" onClick={() => updateUser(u, { status: 'suspended' }, 'স্থগিত করা হয়েছে')}>
+                              <Ban size={13} /> স্থগিত
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

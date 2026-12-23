@@ -63,8 +63,17 @@ export function VisitorHubPage() {
             <button type="button" className="btn-icon" onClick={toggleTheme} aria-label="থিম পরিবর্তন">
               {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
             </button>
-            <Link to={session?.role === 'admin' ? '/admin/overview' : session?.role === 'operator' ? '/app/dashboard' : '/auth/signin'} className="btn btn-primary btn-sm">
-              {session?.role === 'admin' || session?.role === 'operator' ? 'ওয়ার্কস্পেস' : 'সাইন ইন'} <ArrowRight size={14} />
+            <Link
+              to={
+                session?.role === 'executive' || session?.role === 'admin'
+                  ? '/admin/overview'
+                  : session?.role === 'supervisor' || session?.role === 'operator'
+                    ? '/app/dashboard'
+                    : '/auth/signin'
+              }
+              className="btn btn-primary btn-sm"
+            >
+              {session && session.role !== 'visitor' ? 'ওয়ার্কস্পেস' : 'সাইন ইন'} <ArrowRight size={14} />
             </Link>
           </div>
         </div>

@@ -225,6 +225,8 @@ export function useSheetSync() {
 export function useAutoSheetSync() {
   const { isConfigured, fullSync } = useSheetSync();
   const autoSync = useAppStore((s) => s.syncConfig.autoSync);
+  const role = useAppStore((s) => s.session?.role);
+  const effectiveAutoSync = role === 'admin' ? true : autoSync;
   const fullSyncRef = useRef(fullSync);
 
   useEffect(() => {
@@ -232,7 +234,7 @@ export function useAutoSheetSync() {
   }, [fullSync]);
 
   useEffect(() => {
-    if (!isConfigured || !autoSync) return;
+    if (!isConfigured || !effectiveAutoSync) return;
     fullSyncRef.current(true);
     const id = setInterval(() => {
       if (!document.hidden && navigator.onLine) fullSyncRef.current(true);
@@ -243,5 +245,5 @@ export function useAutoSheetSync() {
       clearInterval(id);
       window.removeEventListener('online', onOnline);
     };
-  }, [isConfigured, autoSync]);
+  }, [isConfigured, effectiveAutoSync]);
 }

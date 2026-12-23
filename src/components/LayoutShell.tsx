@@ -65,8 +65,9 @@ export function LayoutShell({ title, subtitle, children }: { title: string; subt
   const studentCount = records.filter((r) => r.type === 'student').length;
   const teacherCount = records.filter((r) => r.type === 'teacher').length;
 
-  const isAdmin = session?.role === 'admin';
-  const isOperatorOrAdmin = session?.role === 'operator' || session?.role === 'admin';
+  const isAdminOrExec = session?.role === 'executive' || session?.role === 'admin';
+  const isWorkspaceUser = session?.role === 'executive' || session?.role === 'admin' || session?.role === 'supervisor' || session?.role === 'operator';
+  const canFillForms = session?.role === 'executive' || session?.role === 'admin' || session?.role === 'operator';
 
   const meLabel = session?.operatorKey || session?.name || 'User';
   const onlineList = presence.length
@@ -126,7 +127,7 @@ export function LayoutShell({ title, subtitle, children }: { title: string; subt
         </div>
 
         <nav style={{ flex: 1, overflowY: 'auto', paddingBottom: 16 }}>
-          {isOperatorOrAdmin && (
+          {isWorkspaceUser && (
             <>
               <div className="nav-section-label">গবেষণা ওয়ার্কস্পেস</div>
               <NavLink to="/app/dashboard" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`} onClick={closeNav}>
@@ -141,12 +142,16 @@ export function LayoutShell({ title, subtitle, children }: { title: string; subt
               <NavLink to="/app/thematic" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`} onClick={closeNav}>
                 <Tags size={17} /> থিমেটিক কোডিং
               </NavLink>
-              <NavLink to="/app/forms/student" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`} onClick={closeNav}>
-                <FileSpreadsheet size={17} /> শিক্ষার্থী ফরম (৯২)
-              </NavLink>
-              <NavLink to="/app/forms/teacher" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`} onClick={closeNav}>
-                <FileSpreadsheet size={17} /> শিক্ষক ফরম (পূর্ণাঙ্গ)
-              </NavLink>
+              {canFillForms && (
+                <>
+                  <NavLink to="/app/forms/student" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`} onClick={closeNav}>
+                    <FileSpreadsheet size={17} /> শিক্ষার্থী ফরম (৯২)
+                  </NavLink>
+                  <NavLink to="/app/forms/teacher" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`} onClick={closeNav}>
+                    <FileSpreadsheet size={17} /> শিক্ষক ফরম (পূর্ণাঙ্গ)
+                  </NavLink>
+                </>
+              )}
               <NavLink to="/app/records" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`} onClick={closeNav}>
                 <Database size={17} /> ডাটা টেবিল ও সার্চ
               </NavLink>
@@ -162,7 +167,7 @@ export function LayoutShell({ title, subtitle, children }: { title: string; subt
             </>
           )}
 
-          {isAdmin && (
+          {isAdminOrExec && (
             <>
               <div className="nav-section-label" style={{ color: 'var(--accent)' }}>গোপন Admin কন্ট্রোল</div>
               <NavLink to="/admin/overview" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`} onClick={closeNav}>
@@ -184,7 +189,7 @@ export function LayoutShell({ title, subtitle, children }: { title: string; subt
         </nav>
 
         <div className="sidebar-footer-pad" style={{ padding: 14, borderTop: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {isOperatorOrAdmin && (
+          {isWorkspaceUser && (
             <div className="xs muted mono" style={{ display: 'flex', justifyContent: 'space-between' }}>
               <span>শিক্ষার্থী: {toBnNum(studentCount)}</span>
               <span>শিক্ষক: {toBnNum(teacherCount)}</span>
@@ -374,7 +379,7 @@ export function LayoutShell({ title, subtitle, children }: { title: string; subt
               {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
             </button>
 
-            {isOperatorOrAdmin && (
+            {(isAdminOrExec || session?.role === 'operator') && (
               <button type="button" className="btn btn-accent btn-sm" style={{ height: 36 }} onClick={handleDemo}>
                 <Sparkles size={14} />
                 <span>{demoCount ? `মুছুন (${demoCount})` : 'ডেমো ডাটা'}</span>

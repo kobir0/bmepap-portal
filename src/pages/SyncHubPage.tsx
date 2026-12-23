@@ -35,7 +35,7 @@ export function SyncHubPage() {
   const refreshRecords = useAppStore((s) => s.refreshRecords);
   const { isConfigured, testConnection, fullSync, pushBatchRecords, repairHeaders } = useSheetSync();
 
-  const isAdmin = session?.role === 'admin';
+  const isExecutive = session?.role === 'executive';
   const [url, setUrl] = useState(syncConfig.gsheetUrl);
   const [token, setToken] = useState(syncConfig.gsheetToken);
   const [showToken, setShowToken] = useState(false);
@@ -134,14 +134,14 @@ export function SyncHubPage() {
               <CloudCog size={18} style={{ color: 'var(--primary)' }} /> Google Sheets ডাইরেক্ট সংযোগ
             </h2>
 
-            {isAdmin ? (
+            {isExecutive ? (
               <>
                 <div>
-                  <label className="field-label">Web App /exec URL</label>
+                  <label className="field-label">Web App /exec URL (শুধু Executive)</label>
                   <input className="input mono" placeholder="https://script.google.com/macros/s/.../exec" value={url} onChange={(e) => setUrl(e.target.value)} />
                 </div>
                 <div>
-                  <label className="field-label">গোপন TOKEN (শুধু Admin দেখেন)</label>
+                  <label className="field-label">গোপন TOKEN (শুধু Executive দেখেন ও বদলাতে পারেন)</label>
                   <div style={{ display: 'flex', gap: 8 }}>
                     <input type={showToken ? 'text' : 'password'} className="input mono" placeholder="আপনার Apps Script TOKEN" value={token} onChange={(e) => setToken(e.target.value)} />
                     <button type="button" className="btn-icon" onClick={() => setShowToken((v) => !v)} aria-label="টোকেন দেখান/লুকান">
@@ -158,22 +158,29 @@ export function SyncHubPage() {
               <div className="surface-elev" style={{ padding: 14, display: 'flex', alignItems: 'flex-start', gap: 10 }}>
                 <Lock size={16} style={{ color: 'var(--accent)', marginTop: 2, flexShrink: 0 }} />
                 <div className="small muted">
-                  গোপন Apps Script URL ও TOKEN শুধুমাত্র <strong>Admin</strong> পরিবর্তন করতে পারেন।
+                  Google Sheets URL, TOKEN ও অটো-সিঙ্ক সেটিংস <strong>Executive (Kobir)</strong>-এর মাধ্যমে লক করা — শুধুমাত্র Executive পরিবর্তন করতে পারবেন।
                   {isConfigured
-                    ? ' সংযোগ চালু আছে — আপনি নিচের বাটন দিয়ে যেকোনো সময় সিঙ্ক করতে পারবেন।'
-                    : ' সংযোগ এখনো সেট করা হয়নি; Admin প্যানেল থেকে সংযুক্ত করতে বলুন।'}
+                    ? session?.role === 'admin'
+                      ? ' সকল Admin-এর জন্য অটো-সিঙ্ক স্বয়ংক্রিয়ভাবে চালু আছে ✓।'
+                      : ' সংযোগ চালু আছে — আপনি নিচের বাটন দিয়ে যেকোনো সময় সিঙ্ক করতে পারবেন।'
+                    : ' সংযোগ এখনো সেট করা হয়নি; Executive-এর সাথে যোগাযোগ করুন।'}
                 </div>
               </div>
             )}
 
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: '0.86rem' }}>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: isExecutive ? 'pointer' : 'not-allowed', fontSize: '0.86rem', opacity: isExecutive ? 1 : 0.78 }}>
               <input
                 type="checkbox"
-                checked={syncConfig.autoSync}
-                onChange={(e) => updateSyncConfig({ autoSync: e.target.checked })}
+                checked={session?.role === 'admin' ? true : syncConfig.autoSync}
+                disabled={!isExecutive}
+                onChange={(e) => isExecutive && updateSyncConfig({ autoSync: e.target.checked })}
                 style={{ accentColor: 'var(--primary)' }}
               />
-              <span>রিয়েল-টাইম অটো-সিঙ্ক চালু রাখুন (প্রতি ১০ সেকেন্ডে স্বয়ংক্রিয় পুশ/পুল)</span>
+              <span>
+                {isExecutive
+                  ? 'রিয়েল-টাইম অটো-সিঙ্ক চালু রাখুন (প্রতি ১০ সেকেন্ডে স্বয়ংক্রিয় পুশ/পুল)'
+                  : 'রিয়েল-টাইম অটো-সিঙ্ক লকড (চালু রাখা হয়েছে)'}
+              </span>
             </label>
 
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, paddingTop: 6, borderTop: '1px solid var(--border)' }}>

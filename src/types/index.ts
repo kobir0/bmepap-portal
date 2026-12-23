@@ -1,4 +1,4 @@
-export type UserRole = 'admin' | 'operator' | 'visitor';
+export type UserRole = 'executive' | 'admin' | 'supervisor' | 'operator' | 'visitor';
 export type UserStatus = 'active' | 'pending' | 'suspended';
 export type SurveyKind = 'student' | 'teacher';
 export type FieldType = 'radio' | 'checkbox' | 'select' | 'text' | 'textarea' | 'number';
