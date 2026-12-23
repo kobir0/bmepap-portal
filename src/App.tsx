@@ -56,8 +56,8 @@ export default function App() {
 
           {/* Protected Operator & Admin workspace */}
           <Route path="/app/dashboard" element={<ProtectedRoute allow={['operator', 'admin']}><DashboardPage /></ProtectedRoute>} />
-          <Route path="/app/forms/student" element={<ProtectedRoute allow={['operator', 'admin']}><SurveyFormPage kind="student" /></ProtectedRoute>} />
-          <Route path="/app/forms/teacher" element={<ProtectedRoute allow={['operator', 'admin']}><SurveyFormPage kind="teacher" /></ProtectedRoute>} />
+          <Route path="/app/forms/student" element={<ProtectedRoute allow={['operator', 'admin']}><SurveyFormPage key="student" kind="student" /></ProtectedRoute>} />
+          <Route path="/app/forms/teacher" element={<ProtectedRoute allow={['operator', 'admin']}><SurveyFormPage key="teacher" kind="teacher" /></ProtectedRoute>} />
           <Route path="/app/records" element={<ProtectedRoute allow={['operator', 'admin']}><RecordsPage /></ProtectedRoute>} />
           <Route path="/app/sync" element={<ProtectedRoute allow={['operator', 'admin']}><SyncHubPage /></ProtectedRoute>} />
           <Route path="/app/analytics" element={<ProtectedRoute allow={['operator', 'admin']}><AnalyticsPage /></ProtectedRoute>} />

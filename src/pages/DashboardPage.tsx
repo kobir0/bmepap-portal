@@ -28,6 +28,12 @@ const C_SKY = 'var(--chart-3)';
 const C_ROSE = 'var(--chart-4)';
 const C_EMERALD = 'var(--chart-5)';
 const C_DEEP = 'var(--chart-6)';
+const AI_OPTS = ['নিয়মিত', 'মাঝে মাঝে', 'এক বা দুবার', 'কখনো না'];
+const G_OPTS = ['খুব বেশি', 'মোটামুটি', 'কম', 'নির্ভর করি না'];
+const C_OPTS = ['হ্যাঁ', 'না', 'আংশিকভাবে'];
+const MOB_OPTS = ['মোবাইল ফোন ব্যবহার করি না', '১ ঘণ্টার কম', '১ থেকে ৩ ঘণ্টার কম', '৩ থেকে ৫ ঘণ্টার কম', '৫ ঘণ্টা বা তার বেশি'];
+const ATT_OPTS = ['৯০% বা তার বেশি', '৭৫ থেকে ৮৯%', '৫০ থেকে ৭৪%', '৫০%-এর কম'];
+const SAT_OPTS = ['খুব সন্তুষ্ট', 'সন্তুষ্ট', 'মোটামুটি', 'অসন্তুষ্ট', 'খুব অসন্তুষ্ট'];
 const TOOLTIP_STYLE = {
   background: 'var(--surface-solid)',
   border: '1px solid var(--border-strong)',
@@ -176,19 +182,16 @@ export function DashboardPage() {
       })),
     [sHard, tWeak, tShort, s.length, t.length]
   );
-  const aiOpts = ['নিয়মিত', 'মাঝে মাঝে', 'এক বা দুবার', 'কখনো না'];
   const cb2 = useMemo(
-    () => aiOpts.map((o) => ({ name: o, 'শিক্ষার্থী (%)': pct(s.filter((r) => r.s_q74 === o).length, s.length), 'শিক্ষক (%)': pct(t.filter((r) => r.t_t1 === o).length, t.length) })),
+    () => AI_OPTS.map((o) => ({ name: o, 'শিক্ষার্থী (%)': pct(s.filter((r) => r.s_q74 === o).length, s.length), 'শিক্ষক (%)': pct(t.filter((r) => r.t_t1 === o).length, t.length) })),
     [s, t]
   );
-  const gOpts = ['খুব বেশি', 'মোটামুটি', 'কম', 'নির্ভর করি না'];
   const cb3 = useMemo(
-    () => gOpts.map((o) => ({ name: o, 'শিক্ষার্থী (%)': pct(s.filter((r) => r.s_q18 === o).length, s.length), 'শিক্ষক (%)': pct(t.filter((r) => r.t_gh18 === o).length, t.length) })),
+    () => G_OPTS.map((o) => ({ name: o, 'শিক্ষার্থী (%)': pct(s.filter((r) => r.s_q18 === o).length, s.length), 'শিক্ষক (%)': pct(t.filter((r) => r.t_gh18 === o).length, t.length) })),
     [s, t]
   );
-  const cOpts = ['হ্যাঁ', 'না', 'আংশিকভাবে'];
   const cb4 = useMemo(
-    () => cOpts.map((o) => ({ name: o, 'শিক্ষার্থী (Q63 %)': pct(s.filter((r) => r.s_q63 === o).length, s.length), 'শিক্ষক (ছ-১ %)': pct(t.filter((r) => r.t_chh1 === o).length, t.length) })),
+    () => C_OPTS.map((o) => ({ name: o, 'শিক্ষার্থী (Q63 %)': pct(s.filter((r) => r.s_q63 === o).length, s.length), 'শিক্ষক (ছ-১ %)': pct(t.filter((r) => r.t_chh1 === o).length, t.length) })),
     [s, t]
   );
   const divCompare = useMemo(() => {
@@ -221,11 +224,9 @@ export function DashboardPage() {
   const st2 = useMemo(() => topEntries(sHard, 12).map((x) => ({ name: x.name, value: pct(x.value, s.length) })), [sHard, s.length]);
   const st3 = useMemo(() => INCOMES.map((inc) => ({ name: inc.replace(' থেকে ', '–').replace(' টাকা', ''), value: avgGpaOf(s.filter((r) => r.s_q34 === inc)) })), [s]);
   const st4 = useMemo(() => EDU_PARENT.slice(0, 7).map((ed) => ({ name: ed.split(' (')[0], value: avgGpaOf(s.filter((r) => r.s_q30 === ed)) })), [s]);
-  const mobOpts = ['মোবাইল ফোন ব্যবহার করি না', '১ ঘণ্টার কম', '১ থেকে ৩ ঘণ্টার কম', '৩ থেকে ৫ ঘণ্টার কম', '৫ ঘণ্টা বা তার বেশি'];
-  const st5 = useMemo(() => mobOpts.map((m) => ({ name: m.replace(' ব্যবহার করি না', ' নেই'), value: avgGpaOf(s.filter((r) => r.s_q14 === m)) })), [s]);
-  const attOpts = ['৯০% বা তার বেশি', '৭৫ থেকে ৮৯%', '৫০ থেকে ৭৪%', '৫০%-এর কম'];
-  const st6 = useMemo(() => attOpts.map((a) => ({ name: a, value: s.filter((r) => r.s_q19 === a).length })), [s]);
-  const st7 = useMemo(() => gOpts.map((g) => ({ name: g, value: s.filter((r) => r.s_q18 === g).length })), [s]);
+  const st5 = useMemo(() => MOB_OPTS.map((m) => ({ name: m.replace(' ব্যবহার করি না', ' নেই'), value: avgGpaOf(s.filter((r) => r.s_q14 === m)) })), [s]);
+  const st6 = useMemo(() => ATT_OPTS.map((a) => ({ name: a, value: s.filter((r) => r.s_q19 === a).length })), [s]);
+  const st7 = useMemo(() => G_OPTS.map((g) => ({ name: g, value: s.filter((r) => r.s_q18 === g).length })), [s]);
   const st8 = useMemo(() => {
     const opts = ['হ্যাঁ', 'আংশিকভাবে', 'না', 'এই সুবিধা নেই'];
     return ['বিজ্ঞানাগার', 'কম্পিউটার ল্যাব', 'লাইব্রেরি'].map((lbl, idx) => {
@@ -235,7 +236,7 @@ export function DashboardPage() {
       return obj;
     });
   }, [s]);
-  const st9 = useMemo(() => aiOpts.map((o) => ({ name: o, value: s.filter((r) => r.s_q74 === o).length })), [s]);
+  const st9 = useMemo(() => AI_OPTS.map((o) => ({ name: o, value: s.filter((r) => r.s_q74 === o).length })), [s]);
   const st10 = useMemo(() => topEntries(countValues(s, 's_q86'), 8), [s]);
   const st11 = useMemo(() => {
     const keys = ['s_q89_k', 's_q89_kh', 's_q89_g', 's_q89_gh', 's_q89_ng', 's_q89_ch', 's_q89_chh', 's_q89_jh'];
@@ -261,11 +262,10 @@ export function DashboardPage() {
   // ---------- Teacher 18 charts ----------
   const tc1 = useMemo(() => topEntries(countValues(t, 't_edu'), 6), [t]);
   const tc2 = useMemo(() => SUBJECTS.map((sub) => ({ name: sub, সংকট: tShort[sub] || 0, দুর্বলতা: tWeak[sub] || 0 })), [tShort, tWeak]);
-  const satOpts = ['খুব সন্তুষ্ট', 'সন্তুষ্ট', 'মোটামুটি', 'অসন্তুষ্ট', 'খুব অসন্তুষ্ট'];
-  const tc3 = useMemo(() => satOpts.map((o) => ({ name: o, value: t.filter((r) => r.t_g21 === o).length })), [t]);
+  const tc3 = useMemo(() => SAT_OPTS.map((o) => ({ name: o, value: t.filter((r) => r.t_g21 === o).length })), [t]);
   const tc4 = useMemo(() => topEntries(countValues(t, 't_g14'), 8), [t]);
   const tc5 = useMemo(() => topEntries(countValues(t, 't_gh2'), 6), [t]);
-  const tc6 = useMemo(() => gOpts.map((o) => ({ name: o, value: t.filter((r) => r.t_gh18 === o).length })), [t]);
+  const tc6 = useMemo(() => G_OPTS.map((o) => ({ name: o, value: t.filter((r) => r.t_gh18 === o).length })), [t]);
   const tc7 = useMemo(() => topEntries(countValues(t, 't_th1'), 8), [t]);
   const tc8 = useMemo(() => topEntries(countValues(t, 't_ch13'), 8), [t]);
   const tc9 = useMemo(() => {
@@ -311,7 +311,7 @@ export function DashboardPage() {
             </span>
             <h2 className="heading-md">পূর্ণাঙ্গ গবেষণা রিপোর্ট ও ৫০টি ডিফল্ট বার চার্ট</h2>
             <p className="xs muted" style={{ margin: 0 }}>
-              আগের ভ্যানিলা অ্যাপের সব পরিসংখ্যান ও বার চার্ট (`উভয় ১০`, `শিক্ষার্থী ২২`, `শিক্ষক ১৮`) এখানে সম্পূর্ণ সক্রিয়।
+              সব পরিসংখ্যান ও বার চার্ট (উভয় ১০, শিক্ষার্থী ২২, শিক্ষক ১৮) এখানে সম্পূর্ণ সক্রিয়।
             </p>
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>

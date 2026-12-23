@@ -59,14 +59,17 @@ The backend script file is located at:
 
 1. Open [script.google.com](https://script.google.com) and link a project to your Google Sheet.
 2. Replace the default code with the contents of **`apps-script/Code.gs`**.
-3. Under **Project Settings → Script Properties**, add:
-   - `SYNC_TOKEN` *(required secret token for website authentication)*
-   - `GEMINI_API_KEY` *(required only for AI PDF/image AutoFill scanning)*
-   - `GEMINI_MODEL` *(optional override)*
-4. Click **Deploy → New deployment → Web app**:
+3. Set a strong secret **`TOKEN`** directly on line 29 of **`apps-script/Code.gs`**:
+   ```js
+   const TOKEN = 'YOUR-LONG-RANDOM-SECRET-TOKEN';
+   ```
+4. Under **Project Settings → Script Properties**, optionally add (for AI PDF/image AutoFill scanning):
+   - `GEMINI_API_KEY` *(required only for AI PDF/image AutoFill)*
+   - `GEMINI_MODEL` *(optional model override)*
+5. Click **Deploy → New deployment → Web app**:
    - Execute as: **Me**
    - Who has access: **Anyone**
-5. Copy the Web App URL and open **`/app/sync`** inside BMEPAP to connect your **URL** and **TOKEN**.
+6. Copy the Web App `/exec` URL and open **`/app/sync`** inside BMEPAP to connect your **URL** and the exact same **TOKEN**.
 
 ---
 

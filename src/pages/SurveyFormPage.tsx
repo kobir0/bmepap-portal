@@ -36,43 +36,40 @@ export function SurveyFormPage({ kind }: { kind: SurveyKind }) {
   const defaultMember = session?.operatorKey && (TEAM as readonly string[]).includes(session.operatorKey) ? session.operatorKey : TEAM[1];
   const draftKey = `${kind}|${session?.id || 'anon'}`;
 
-  const [values, setValues] = useState<Record<string, unknown>>({
-    collectorMember: defaultMember,
-    date: todayISO(),
-  });
+  const [values, setValues] = useState<Record<string, unknown>>(() =>
+    editingRecord ? { ...editingRecord } : { collectorMember: defaultMember, date: todayISO() }
+  );
   const [stepId, setStepId] = useState(schema[0].id);
   const [scanOpen, setScanOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [draftReady, setDraftReady] = useState(Boolean(editingRecord));
 
-  // Load edit record or draft
+  // Guard permission on edit & load saved draft for new forms
   useEffect(() => {
     let active = true;
     if (editingRecord) {
       if (!canEditRecord(editingRecord)) {
         toast.error('এই রেকর্ডটি এডিট করার অনুমতি আপনার নেই।');
         navigate('/app/records');
-        return;
       }
-      setValues({ ...editingRecord });
-      setStepId(schema[0].id);
       return;
     }
     db.drafts.get(draftKey).then((d) => {
       if (!active) return;
       if (d?.data) setValues({ collectorMember: defaultMember, date: todayISO(), ...d.data });
-      else setValues({ collectorMember: defaultMember, date: todayISO() });
+      setDraftReady(true);
     });
     return () => { active = false; };
-  }, [editingRecord, draftKey, defaultMember, schema, canEditRecord, navigate]);
+  }, [editingRecord, draftKey, defaultMember, canEditRecord, navigate]);
 
-  // Persist draft automatically on new form changes
+  // Persist draft automatically only AFTER initial draft load completes
   useEffect(() => {
-    if (editingRecord) return;
+    if (editingRecord || !draftReady) return;
     const t = setTimeout(() => {
       db.drafts.put({ key: draftKey, data: values, updatedAt: new Date().toISOString() }).catch(() => {});
     }, 280);
     return () => clearTimeout(t);
-  }, [values, draftKey, editingRecord]);
+  }, [values, draftKey, editingRecord, draftReady]);
 
   const activeMember = String(values.collectorMember || '');
   const { nextSerial, rangeLabel, allocateSerial, isExhausted } = useSerialRange(kind, activeMember);

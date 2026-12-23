@@ -1,5 +1,6 @@
 import { useMemo, useState, type ChangeEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   flexRender,
   getCoreRowModel,
@@ -9,7 +10,7 @@ import {
   type ColumnDef,
   type SortingState,
 } from '@tanstack/react-table';
-import { ArrowUpDown, Download, Eye, Layers, Pencil, RefreshCw, Search, Trash2, UploadCloud, X } from 'lucide-react';
+import { AlertTriangle, ArrowUpDown, Download, Eye, Layers, Pencil, RefreshCw, Search, Trash2, UploadCloud, X } from 'lucide-react';
 import { toast } from 'sonner';
 import type { SurveyKind, SurveyRecord } from '../types';
 import { LayoutShell } from '../components/LayoutShell';
@@ -25,6 +26,7 @@ import {
 } from '../services/exportService';
 import { db, logAudit } from '../services/db';
 import { TEAM, toBnNum } from '../data/constants';
+import { haptics } from '../services/haptics';
 
 export function RecordsPage() {
   const session = useAppStore((s) => s.session);
@@ -33,7 +35,7 @@ export function RecordsPage() {
   const canEditRecord = useAppStore((s) => s.canEditRecord);
   const refreshRecords = useAppStore((s) => s.refreshRecords);
   const syncing = useAppStore((s) => s.syncing);
-  const { isConfigured, fullSync, pushBatchRecords } = useSheetSync();
+  const { isConfigured, fullSync, pushBatchRecords, deleteRemoteRecord } = useSheetSync();
   const navigate = useNavigate();
   const [params] = useSearchParams();
 
@@ -42,7 +44,20 @@ export function RecordsPage() {
   const [memberFilter, setMemberFilter] = useState('');
   const [sorting, setSorting] = useState<SortingState>([]);
   const [selected, setSelected] = useState<SurveyRecord | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<SurveyRecord | null>(null);
   const [importing, setImporting] = useState(false);
+
+  const safeExport = (format: 'xlsx' | 'csv' | 'combined') => {
+    const realTab = records.filter((r) => r.type === tab && !r.isDemo);
+    const realAll = records.filter((r) => !r.isDemo);
+    const excludeDemo = format === 'combined' ? realAll.length > 0 : realTab.length > 0;
+    if (!excludeDemo) {
+      toast.info('কোনো আসল রেকর্ড নেই — ডেমো ডাটা সহ এক্সপোর্ট করা হচ্ছে।');
+    }
+    if (format === 'xlsx') exportRecordsXLSX(tab, records, excludeDemo);
+    else if (format === 'csv') exportRecordsCSV(tab, records, excludeDemo);
+    else exportCombinedXLSX(records, excludeDemo);
+  };
 
   const handleImport = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -152,9 +167,9 @@ export function RecordsPage() {
                     type="button"
                     className="btn-icon"
                     style={{ color: 'var(--danger)' }}
-                    onClick={async () => {
-                      await deleteRecord(r.id);
-                      toast.info(`ফরম ${r.formNo} মুছে ফেলা হয়েছে।`);
+                    onClick={() => {
+                      haptics.warning();
+                      setDeleteTarget(r);
                     }}
                     title="মুছুন"
                     aria-label="মুছুন"
@@ -168,7 +183,7 @@ export function RecordsPage() {
         },
       },
     ],
-    [tab, canEditRecord, navigate, deleteRecord]
+    [tab, canEditRecord, navigate]
   );
 
   const table = useReactTable({
@@ -211,13 +226,13 @@ export function RecordsPage() {
               {TEAM.map((m) => <option key={m} value={m}>{m}</option>)}
             </select>
 
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => exportRecordsXLSX(tab, records)}>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => safeExport('xlsx')}>
               <Download size={14} /> Excel (.xlsx)
             </button>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => exportCombinedXLSX(records)}>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => safeExport('combined')}>
               <Layers size={14} /> সমন্বিত Excel
             </button>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => exportRecordsCSV(tab, records)}>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => safeExport('csv')}>
               <Download size={14} /> CSV
             </button>
             <label className="btn btn-accent btn-sm" style={{ cursor: 'pointer' }}>
@@ -306,6 +321,61 @@ export function RecordsPage() {
       </div>
 
       <RecordDetailDrawer record={selected} onClose={() => setSelected(null)} />
+
+      <AnimatePresence>
+        {deleteTarget && (
+          <motion.div
+            className="overlay-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setDeleteTarget(null)}
+          >
+            <motion.div
+              className="surface"
+              style={{
+                width: 'min(420px, 100%)',
+                padding: 24,
+                background: 'var(--surface-solid)',
+                border: '1px solid var(--danger-border)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 14,
+              }}
+              initial={{ opacity: 0, scale: 0.92, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.94, y: 10 }}
+              transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--danger)' }}>
+                <AlertTriangle size={20} />
+                <h3 className="heading-md">ফরম মুছে ফেলা নিশ্চিত করুন</h3>
+              </div>
+              <p className="small text-2" style={{ margin: 0, lineHeight: 1.6 }}>
+                আপনি কি নিশ্চিত যে <strong className="mono">{deleteTarget.formNo}</strong> ({deleteTarget.type === 'student' ? 'শিক্ষার্থী' : 'শিক্ষক'}) রেকর্ডটি মুছে ফেলতে চান?
+              </p>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDeleteTarget(null)}>বাতিল</button>
+                <button
+                  type="button"
+                  className="btn btn-danger btn-sm"
+                  onClick={async () => {
+                    const target = deleteTarget;
+                    setDeleteTarget(null);
+                    await deleteRecord(target.id);
+                    if (isConfigured && !target.isDemo) await deleteRemoteRecord(target);
+                    haptics.success();
+                    toast.info(`ফরম ${target.formNo} মুছে ফেলা হয়েছে।`);
+                  }}
+                >
+                  হ্যাঁ, মুছুন
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </LayoutShell>
   );
 }

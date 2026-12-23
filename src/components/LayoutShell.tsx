@@ -71,7 +71,7 @@ export function LayoutShell({ title, subtitle, children }: { title: string; subt
   const meLabel = session?.operatorKey || session?.name || 'User';
   const onlineList = presence.length
     ? presence
-    : [{ user: meLabel, role: session?.role, state: 'active' as const, tabs: 1, deviceCount: 1, lastSeen: Date.now() }];
+    : [{ user: meLabel, role: session?.role, state: 'active' as const, tabs: 1, deviceCount: 1, lastSeen: 0 }];
   const onlineCount = onlineList.length;
   const onlineSummary =
     onlineCount <= 2

@@ -19,7 +19,13 @@ export function AdminUsersPage() {
   const [newOpKey, setNewOpKey] = useState<string>(TEAM[1]);
 
   const load = async () => setUsers(await db.users.toArray());
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    let active = true;
+    db.users.toArray().then((list) => {
+      if (active) setUsers(list);
+    });
+    return () => { active = false; };
+  }, []);
 
   const updateUser = async (u: AppUser, patch: Partial<AppUser>, note: string) => {
     const updated = { ...u, ...patch };

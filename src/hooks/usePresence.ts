@@ -20,13 +20,15 @@ export function usePresence() {
   const session = useAppStore((s) => s.session);
   const setPresence = useAppStore((s) => s.setPresence);
   const pushPresenceActivity = useAppStore((s) => s.pushPresenceActivity);
-  const tabIdRef = useRef(`tab_${Math.random().toString(36).slice(2, 9)}`);
+  const tabIdRef = useRef<string>('');
   const tabsRef = useRef<Map<string, TabMsg>>(new Map());
-  const lastInputRef = useRef(Date.now());
+  const lastInputRef = useRef<number>(0);
   const knownUsersRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     if (!session) return;
+    if (!tabIdRef.current) tabIdRef.current = `tab_${Math.random().toString(36).slice(2, 9)}`;
+    lastInputRef.current = Date.now();
     const me = session.operatorKey || session.name;
     const myRole = session.role;
     const bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(CHANNEL_NAME) : null;

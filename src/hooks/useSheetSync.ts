@@ -135,6 +135,27 @@ export function useSheetSync() {
     }
   }, [isConfigured, syncConfig, session, mergeHwms, updateSyncConfig, setSyncing]);
 
+  const deleteRemoteRecord = useCallback(
+    async (rec: SurveyRecord) => {
+      if (!isConfigured || rec.isDemo) return false;
+      try {
+        const r = await callSheetsApi(syncConfig, {
+          action: 'sync',
+          since: syncConfig.cursor || 0,
+          labels: buildLabelMaps(),
+          user: session?.operatorKey || session?.name || 'Admin',
+          ops: [{ kind: rec.type, op: 'del', id: rec.id }],
+        });
+        updateSyncConfig({ cursor: r.cursor ?? syncConfig.cursor, lastSyncAt: Date.now(), lastVersion: r.version });
+        return true;
+      } catch (e) {
+        toast.warning(`লোকাল থেকে মুছে ফেলা হয়েছে, তবে শিটে সিঙ্ক বাকি: ${e instanceof Error ? e.message : 'অফলাইন'}`);
+        return false;
+      }
+    },
+    [isConfigured, syncConfig, session, updateSyncConfig]
+  );
+
   const fullSync = useCallback(
     async (silent = false) => {
       if (!isConfigured || !navigator.onLine || bgSyncRunning) return;
@@ -154,13 +175,17 @@ export function useSheetSync() {
           ops,
         });
 
-        // Mark pushed records as synced
+        // Mark pushed records as synced only if they were NOT edited again while request was in flight
         if (ops.length) {
           const pushedIds = new Map(ops.map((o) => [o.id, o.rec]));
+          const latestRows = await db.records.bulkGet([...pushedIds.keys()]);
           const puts: SurveyRecord[] = [];
+          let i = 0;
           for (const [id, rec] of pushedIds.entries()) {
+            const latest = latestRows[i++];
+            if (!latest || latest._upd !== rec._upd) continue;
             const assigned = r.assignedSerials?.[`${rec.type}|${id}`];
-            puts.push({ ...rec, formNo: assigned || rec.formNo, syncStatus: 'synced' });
+            puts.push({ ...latest, formNo: assigned || latest.formNo, syncStatus: 'synced' });
           }
           if (puts.length) await db.records.bulkPut(puts);
         }
@@ -193,7 +218,7 @@ export function useSheetSync() {
     [isConfigured, syncConfig, session, mergeHwms, setPresence, refreshRecords, updateSyncConfig, setSyncing]
   );
 
-  return { isConfigured, testConnection, pushRecord, pushBatchRecords, repairHeaders, fullSync };
+  return { isConfigured, testConnection, pushRecord, pushBatchRecords, deleteRemoteRecord, repairHeaders, fullSync };
 }
 
 // Mount once inside LayoutShell so Google Sheets auto-syncs seamlessly in background like original app
@@ -201,7 +226,10 @@ export function useAutoSheetSync() {
   const { isConfigured, fullSync } = useSheetSync();
   const autoSync = useAppStore((s) => s.syncConfig.autoSync);
   const fullSyncRef = useRef(fullSync);
-  fullSyncRef.current = fullSync;
+
+  useEffect(() => {
+    fullSyncRef.current = fullSync;
+  }, [fullSync]);
 
   useEffect(() => {
     if (!isConfigured || !autoSync) return;
