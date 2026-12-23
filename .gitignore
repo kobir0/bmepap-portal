@@ -1,8 +1,24 @@
-node_modules/
-.DS_Store
-Thumbs.db
+# Logs
+logs
 *.log
-.env
-.env.local
-Project_Fix_Enhancement_and_Deployment_Guide.md
-Project_Fix_Enhancement_and_Deployment_Guide.pdf
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
