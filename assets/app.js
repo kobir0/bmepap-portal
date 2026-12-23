@@ -62,6 +62,7 @@
 
     // Skip logic: a trigger answer hides dependent questions (and their saved answers)
     const SKIP_RULES = [
+      { trigger: 's_q6_status', when: v => v === 'পাস', hide: ['s_q6_fail_sub'] },
       { trigger: 's_q16', when: v => v === 'না', hide: ['s_q17'] },
       { trigger: 's_q74', when: v => v === 'কখনো না', hide: ['s_q75', 's_q76', 's_q77', 's_q78', 's_q79', 's_q80', 's_q81'] },
       { trigger: 's_q87', when: v => v === 'না', hide: ['s_q88'] },
@@ -174,7 +175,7 @@
         { k: 's_q4', l: '৪. বিভাগ বা গ্রুপ', t: 'radio', o: ['বিজ্ঞান', 'মানবিক', 'ব্যবসায় শিক্ষা', 'অন্যান্য'], other: true },
         { k: 's_q5', l: '৫. প্রতিষ্ঠানটি কোথায়', t: 'radio', o: AREAS },
         { k: 's_q6_gpa', l: '৬. সর্বশেষ পরীক্ষার GPA (0–5)', t: 'number', step: '0.01', min: 0, max: 5 },
-        { k: 's_q6_status', l: '৬(ক). ফলাফলের অবস্থা', t: 'radio', o: ['পাস', 'ফেল'] },
+        { k: 's_q6_status', l: '৬(ক). ফলাফলের অবস্থা', t: 'radio', o: ['পাস', 'ফেল'], hint: 'উত্তর "পাস" হলে ৬(খ) নিজে থেকেই লুকিয়ে যাবে' },
         { k: 's_q6_fail_sub', l: '৬(খ). ফেল করা বিষয় (যদি থাকে)', t: 'text' },
         { k: 's_q7', l: '৭. আপনি কোথায় থাকেন?', t: 'radio', o: ['পরিবারের সঙ্গে', 'মাদ্রাসার হোস্টেল বা লিল্লাহ বোর্ডিং', 'আত্মীয়ের বাসায়', 'মেসে', 'অন্যান্য'], other: true },
         { k: 's_q8', l: '৮. বাসা থেকে মাদ্রাসায় যেতে সময়', t: 'radio', o: ['১৫ মিনিটের কম', '১৫ থেকে ৩০ মিনিট', '৩০ মিনিট থেকে ১ ঘণ্টা', '১ ঘণ্টার বেশি'] },
@@ -3181,8 +3182,8 @@
     async function installApp() {
       if (deferredInstall) { deferredInstall.prompt(); await deferredInstall.userChoice; deferredInstall = null; return; }
       const a = document.createElement('a');
-      a.href = 'downloads/BMEPAP-v6.0.5.apk';
-      a.download = 'BMEPAP-v6.0.5.apk';
+      a.href = 'downloads/BMEPAP-v6.0.6.apk';
+      a.download = 'BMEPAP-v6.0.6.apk';
       a.click();
     }
     window.showAppUpdateBanner = function (info) {

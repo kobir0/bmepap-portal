@@ -1,10 +1,10 @@
 {
-  "versionCode": 605,
-  "versionName": "6.0.5",
+  "versionCode": 606,
+  "versionName": "6.0.6",
   "minSupportedVersionCode": 601,
-  "downloadUrl": "https://bmepap.netlify.app/downloads/BMEPAP-v6.0.5.apk",
-  "fileName": "BMEPAP-v6.0.5.apk",
+  "downloadUrl": "https://bmepap.netlify.app/downloads/BMEPAP-v6.0.6.apk",
+  "fileName": "BMEPAP-v6.0.6.apk",
   "sizeMB": 3.4,
-  "releaseNotes": "শিক্ষার্থী প্রশ্ন ৮৬ ও ৬৯ এবং শিক্ষক প্রশ্ন ঘ-৫ ও পেশাগত ডিগ্রিতে একাধিক অপশন নির্বাচন (multi-select) চালু করা হয়েছে।",
+  "releaseNotes": "শিক্ষার্থী ফর্মে ৬(ক) 'পাস' সিলেক্ট করলে ৬(খ) ফেল করা বিষয় অটোমেটিক হাইড হবে এবং Apps Script v6.1.1-এ আপডেট করা হয়েছে।",
   "updatedAt": "2026-12-23"
 }

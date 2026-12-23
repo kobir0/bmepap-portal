@@ -1,5 +1,5 @@
 /**
- * BMEPAP — Google Sheet real-time sync, update, presence & scan API (v6.1.0)
+ * BMEPAP — Google Sheet real-time sync, update, presence & scan API (v6.1.1)
  * ---------------------------------------------------------------------------
  * সেটআপ (একবারই):
  *  1) একটি নতুন Google Sheet খুলুন → Extensions → Apps Script → এই পুরো ফাইল পেস্ট করুন।
@@ -17,11 +17,12 @@
  *  - ডিলিট হলে "_Tombstones" (লুকানো) শিটে চিহ্ন থাকে, যাতে অন্য ফোন থেকেও মুছে যায়।
  *  - অনলাইন প্রেজেন্স CacheService-এ থাকে (শিটে কোনো চাপ পড়ে না, ~৫৫ সেকেন্ডে অটো-ক্লিন হয়)।
  *  - কলাম সিরিয়াল ঠিক রাখতে পোর্টাল থেকে "কলাম সিরিয়াল আপডেট" অথবা Editor থেকে updateAndRepairSheetColumns() চালান।
+ *  - স্কিপ-রুল: শিক্ষার্থী ফর্মে ৬(ক) "পাস" হলে ৬(খ) (s_q6_fail_sub) স্বয়ংক্রিয়ভাবে খালি রাখা হয়।
  *  - ⚠️ এই দুই শিটে হাতে এডিট/মোছা/কলাম যোগ করবেন না — তা ফোনে ছড়াবে না এবং পরবর্তী সিঙ্কে ওভাররাইট হবে।
  *    বিশ্লেষণ করতে চাইলে নতুন আলাদা শিটে =Students!A1 ধরনের সূত্র দিন বা ফাইলটি কপি করুন।
  *    এডিট/ডিলিট পোর্টাল থেকেই করুন।
  */
-const API_VERSION = '6.1.0';
+const API_VERSION = '6.1.1';
 const TOKEN = 'CHANGE-ME-TO-A-LONG-RANDOM-STRING';
 
 const PAGE = 200;                                  // এক উত্তরে সর্বোচ্চ কয়টি পরিবর্তন যাবে
@@ -358,6 +359,7 @@ function applyOps(ops, labels) {
         }
         const rec = o.rec || {};
         if (rec.isDemo) { stats.skipped++; return; }
+        if (kind === 'student' && rec.s_q6_status === 'পাস' && rec.s_q6_fail_sub) delete rec.s_q6_fail_sub;
         const upd = String(rec._upd || rec._ts || '');
 
         if (!pos[id] && appendIdx[id] === undefined && deleted[id]) {
@@ -506,11 +508,16 @@ function repairSheetHeaders(incomingLabels) {
         const metaRows = sh.getRange(2, 1, lastRow - 1, 4).getValues();
         metaRows.forEach(r => {
           let rec = {};
+          let rawJson = r[3];
           try { rec = JSON.parse(String(r[3] || '{}')); } catch (e) { rec = {}; }
+          if (kind === 'student' && rec.s_q6_status === 'পাস' && rec.s_q6_fail_sub) {
+            delete rec.s_q6_fail_sub;
+            rawJson = JSON.stringify(rec);
+          }
           Object.keys(rec).forEach(k => {
             if (canonical.indexOf(k) < 0 && k !== 'id' && k !== 'type' && k !== 'isDemo' && k !== '_upd') canonical.push(k);
           });
-          recs.push({ fixed: [r[0], r[1], r[2], r[3]], rec: rec });
+          recs.push({ fixed: [r[0], r[1], r[2], rawJson], rec: rec });
         });
       }
 
