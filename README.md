@@ -5,12 +5,12 @@
 **অফলাইন-সক্ষম গবেষণা ডাটা সংগ্রহ, রিয়েল-টাইম Google Sheets সিঙ্ক, AI স্ক্যান AutoFill ও পূর্ণাঙ্গ পরিসংখ্যান বিশ্লেষণ প্ল্যাটফর্ম**
 
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-bmepap.netlify.app-00C7B7?style=for-the-badge&logo=netlify&logoColor=white)](https://bmepap.netlify.app)
-[![Android APK](https://img.shields.io/badge/Android%20APK-v6.0.6%20(3.4%20MB)-0D9488?style=for-the-badge&logo=android&logoColor=white)](https://bmepap.netlify.app/downloads/BMEPAP-v6.0.6.apk)
-[![Version](https://img.shields.io/badge/Web%20Version-6.0.8-14B8A6?style=for-the-badge)](./docs/Change_Log.md)
+[![Android APK](https://img.shields.io/badge/Android%20APK-v6.0.7%20(3.4%20MB)-0D9488?style=for-the-badge&logo=android&logoColor=white)](https://bmepap.netlify.app/downloads/BMEPAP-v6.0.7.apk)
+[![Version](https://img.shields.io/badge/Web%20Version-6.0.9-14B8A6?style=for-the-badge)](./docs/Change_Log.md)
 [![PWA](https://img.shields.io/badge/PWA-Offline%20First-0D9488?style=for-the-badge&logo=pwa&logoColor=white)](./manifest.webmanifest)
 [![Google Sheets](https://img.shields.io/badge/Sync-Google%20Sheets%20%2B%20Apps%20Script-F59E0B?style=for-the-badge&logo=googlesheets&logoColor=white)](./apps-script/Code.gs)
 
-**[🌐 লাইভ অ্যাপ (Netlify)](https://bmepap.netlify.app)** · **[📱 Android APK ডাউনলোড](https://bmepap.netlify.app/downloads/BMEPAP-v6.0.6.apk)** · **[📘 User Guide (PDF)](./docs/User_Guide.pdf)** · **[⚙️ Installation Guide (PDF)](./docs/Installation_Guide.pdf)** · **[🎬 Video Tutorial (MP4)](./docs/Video_Tutorial.mp4)**
+**[🌐 লাইভ অ্যাপ (Netlify)](https://bmepap.netlify.app)** · **[📱 Android APK ডাউনলোড](https://bmepap.netlify.app/downloads/BMEPAP-v6.0.7.apk)** · **[📘 User Guide (PDF)](./docs/User_Guide.pdf)** · **[⚙️ Installation Guide (PDF)](./docs/Installation_Guide.pdf)** · **[🎬 Video Tutorial (MP4)](./docs/Video_Tutorial.mp4)**
 
 </div>
 
@@ -47,7 +47,7 @@
 
 ## 🚀 দ্রুত ব্যবহার গাইড (৩ মিনিটে ডেমো ও প্রেজেন্টেশন)
 
-1. **লাইভ লিংক খুলুন:** [https://bmepap.netlify.app](https://bmepap.netlify.app) *(অথবা বাম সাইডবার থেকে **`ফোনে অ্যাপ ইন্সটল করুন`** চেপে সরাসরি [Android APK](https://bmepap.netlify.app/downloads/BMEPAP-v6.0.6.apk) ডাউনলোড করুন)*
+1. **লাইভ লিংক খুলুন:** [https://bmepap.netlify.app](https://bmepap.netlify.app) *(অথবা বাম সাইডবার থেকে **`ফোনে অ্যাপ ইন্সটল করুন`** চেপে সরাসরি [Android APK](https://bmepap.netlify.app/downloads/BMEPAP-v6.0.7.apk) ডাউনলোড করুন)*
 2. **প্রবেশ করুন:** ২.৫ সেকেন্ডের স্বাগতম বার্তা শেষে **`Get Started →`** বাটনে ক্লিক করুন।
 3. **ব্যবহারকারী নির্বাচন করুন:** প্রথম ভিজিটে পপআপ থেকে নির্বাচন করুন —
    - ডিফল্ট: `তথ্য সংগ্রহকারী`
@@ -82,12 +82,12 @@
 ```text
 bmepap-portal/
 ├── index.html                  # Executive SaaS UI, 2-row mobile navbar, Welcome, Explorer & modals
-├── sw.js                       # Offline Service Worker (bmepap-v6.0.8)
+├── sw.js                       # Offline Service Worker (bmepap-v6.0.9)
 ├── manifest.webmanifest        # Installable PWA metadata
 ├── netlify.toml / _headers     # Hosting headers, cache rules & camera=(self)
 ├── .env.example                # Apps Script configuration template (no secrets)
 ├── apps-script/
-│   └── Code.gs                 # Google Sheets sync, Presence v2 & Gemini scan API (v6.1.1)
+│   └── Code.gs                 # Google Sheets sync, Presence v2 & Gemini scan API (v6.2.0)
 ├── assets/
 │   ├── app.js                  # Forms, 55 charts, Explorer (Both/St/Tc), Excel import/export, BDGeo UI
 │   ├── sync.js                 # Sync outbox engine, Presence v2 & BroadcastChannel
@@ -112,15 +112,15 @@ bmepap-portal/
 
 ## ⚙️ ডিপ্লয়মেন্ট সারসংক্ষেপ
 
-1. **Google Apps Script (`apps-script/Code.gs` v6.1.1):**
+1. **Google Apps Script (`apps-script/Code.gs` v6.2.0):**
    - Google Sheet → **Extensions → Apps Script**-এ `Code.gs` পেস্ট করুন এবং শক্তিশালী `TOKEN` বসান।
    - **Project Settings → Script Properties**-এ `GEMINI_API_KEY` দিন (`GEMINI_MODEL` খালি রাখুন)।
    - **Deploy → Manage deployments → ✏️ → Version: New version → Deploy** করুন।
 2. **Netlify হোস্টিং:**
    - এই রিপোজিটরি বা ফোল্ডারটি Netlify-তে কানেক্ট / ড্র্যাগ-ড্রপ করুন (`publish directory: .`, কোনো build command লাগবে না; [`netlify.toml`](./netlify.toml) ও [`_headers`](./_headers) যুক্ত — লাইভ: [`https://bmepap.netlify.app`](https://bmepap.netlify.app))।
-   - **Android APK (ডাইরেক্ট ডাউনলোড):** সাইটের বাম সাইডবারে **`ফোনে অ্যাপ ইন্সটল করুন`** বাটনটি সরাসরি [`downloads/BMEPAP-v6.0.6.apk`](./downloads/BMEPAP-v6.0.6.apk) (`3.4 MB`) ডাউনলোড করে।
+   - **Android APK (ডাইরেক্ট ডাউনলোড):** সাইটের বাম সাইডবারে **`ফোনে অ্যাপ ইন্সটল করুন`** বাটনটি সরাসরি [`downloads/BMEPAP-v6.0.7.apk`](./downloads/BMEPAP-v6.0.7.apk) (`3.4 MB`) ডাউনলোড করে।
 3. **পোর্টাল সংযোগ:**
-   - পোর্টালের **সিঙ্ক ও ব্যাকআপ** পেজে `/exec` URL ও একই `TOKEN` বসিয়ে **URL সেভ ও সিঙ্ক চালু → সংযোগ টেস্ট** (`v6.1.1`) চাপুন।
+   - পোর্টালের **সিঙ্ক ও ব্যাকআপ** পেজে `/exec` URL ও একই `TOKEN` বসিয়ে **URL সেভ ও সিঙ্ক চালু → সংযোগ টেস্ট** (`v6.2.0`) চাপুন।
    - ডাটা দেখতে Google Sheet-এর নিচের **`Students`** ও **`Teachers`** ট্যাবে ক্লিক করুন *(ডিফল্ট `Sheet1` খালি থাকে)*।
 
 বিস্তারিত দেখুন: **[`docs/Installation_Guide.pdf`](./docs/Installation_Guide.pdf)** ও **[`docs/User_Guide.pdf`](./docs/User_Guide.pdf)**।

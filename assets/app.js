@@ -11,6 +11,7 @@
     const LS_UI_STATE = 'bmepap_ui_state_v1';
     const LS_DRAFT_S = 'bmepap_draft_student_v3';
     const LS_DRAFT_T = 'bmepap_draft_teacher_v3';
+    const LS_SERIAL_HWM = 'bmepap_serial_hwm_v1';
     const DEFAULT_TEAM_TARGET = 800;
     const DEFAULT_USER_LABEL = 'তথ্য সংগ্রহকারী';
     const SUPERVISOR_LABEL = 'Supervisor';
@@ -50,7 +51,7 @@
       if (o.division) o.division = nfc(o.division).trim();
       if (o.district) o.district = nfc(o.district).trim();
       if (o.district && !o.division && typeof BDGeo !== 'undefined') o.division = BDGeo.divisionOf(o.district);
-      o.type = kind; o.formNo = normCode(o.formNo); o.instCode = normCode(o.instCode); o.respCode = normCode(o.respCode);
+      o.type = kind; o.formNo = normCode(o.formNo); o.instCode = normCode(o.instCode);
       if (!safeId(o.id)) o.id = newId(kind);
       // Backward-compat: coerce legacy single-choice strings into arrays for multi-select fields
       const multiKeys = kind === 'student' ? ['s_q69', 's_q86'] : ['t_prof_deg', 't_gh5'];
@@ -60,12 +61,13 @@
       return o;
     }
 
-    // Skip logic: a trigger answer hides dependent questions (and their saved answers)
+    // Skip logic: a trigger answer hides dependent questions (and clears their saved answers)
     const SKIP_RULES = [
       { trigger: 's_q6_status', when: v => v === 'পাস', hide: ['s_q6_fail_sub'] },
       { trigger: 's_q16', when: v => v === 'না', hide: ['s_q17'] },
       { trigger: 's_q74', when: v => v === 'কখনো না', hide: ['s_q75', 's_q76', 's_q77', 's_q78', 's_q79', 's_q80', 's_q81'] },
       { trigger: 's_q87', when: v => v === 'না', hide: ['s_q88'] },
+      { trigger: 't_g12', when: v => v === 'না', hide: ['t_g12_sub'] },
       { trigger: 't_g13', when: v => v === 'না', hide: ['t_g14', 't_g15', 't_g16'] },
       { trigger: 't_t1', when: v => v === 'কখনো না', hide: ['t_t2', 't_t3', 't_t4'] }
     ];
@@ -131,7 +133,7 @@
     function sanitizeRecord(kind, raw) {
       const rec = { type: kind }; let dropped = 0;
       rec.id = safeId(raw.id) || newId(kind);
-      rec.formNo = normCode(raw.formNo); rec.instCode = normCode(raw.instCode); rec.respCode = normCode(raw.respCode || raw.formNo);
+      rec.formNo = normCode(raw.formNo); rec.instCode = normCode(raw.instCode);
       rec.date = /^\d{4}-\d{2}-\d{2}$/.test(String(raw.date || '')) ? raw.date : '';
       { const cm = fixMember(raw.collectorMember); rec.collectorMember = TEAM.includes(cm) ? cm : ''; }
       rec.collectorName = nfc(raw.collectorName).slice(0, 80);
@@ -158,6 +160,131 @@
 
     const TEAM = ['Kobir', 'Alamin', 'Jahid', 'Mithun', 'Nur Jahan', 'Maiesha'];
     const fixMember = (v) => (v === 'Nuri' ? 'Nur Jahan' : v);   // পুরনো ডাটার নাম নতুন নামে বদলায়
+
+    // Per-operator serial number ranges (1000-number block per operator for both S and T series)
+    const SERIAL_RANGES = {
+      'Alamin':    { start: 1000, end: 1999 },
+      'Kobir':     { start: 2000, end: 2999 },
+      'Jahid':     { start: 3000, end: 3999 },
+      'Mithun':    { start: 4000, end: 4999 },
+      'Nur Jahan': { start: 5000, end: 5999 },
+      'Maiesha':   { start: 6000, end: 6999 }
+    };
+    const serialPrefixOf = (kind) => kind === 'student' ? 'S' : 'T';
+    const serialRangeOf = (member) => SERIAL_RANGES[fixMember(member)] || null;
+    const formatSerialRange = (kind, member) => {
+      const r = serialRangeOf(member);
+      if (!r) return '';
+      const p = serialPrefixOf(kind);
+      return `${p}-${r.start}–${p}-${r.end}`;
+    };
+    function parseSerialNum(kind, formNo) {
+      const p = serialPrefixOf(kind);
+      const m = normCode(formNo).match(new RegExp(`^${p}-(\\d+)$`));
+      return m ? Number(m[1]) : NaN;
+    }
+    let serialHwms = null;
+    function loadSerialHwms() {
+      if (serialHwms) return serialHwms;
+      serialHwms = {};
+      try {
+        const raw = localStorage.getItem(LS_SERIAL_HWM);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            Object.keys(parsed).forEach(k => {
+              const n = Number(parsed[k]);
+              if (isFinite(n) && n >= 0) serialHwms[k] = n;
+            });
+          }
+        }
+      } catch (e) {}
+      return serialHwms;
+    }
+    function saveSerialHwms() {
+      try { localStorage.setItem(LS_SERIAL_HWM, JSON.stringify(loadSerialHwms())); } catch (e) {}
+    }
+    function bumpSerialHwm(kind, member, formNoOrNum) {
+      const m = fixMember(member);
+      const range = serialRangeOf(m);
+      if (!range) return;
+      const n = typeof formNoOrNum === 'number' ? formNoOrNum : parseSerialNum(kind, formNoOrNum);
+      if (!isFinite(n) || n < range.start || n > range.end) return;
+      const hwms = loadSerialHwms();
+      const key = `${kind}|${m}`;
+      if (!hwms[key] || n > hwms[key]) { hwms[key] = n; saveSerialHwms(); }
+    }
+    function mergeRemoteSerialHwms(remoteMap) {
+      if (!remoteMap || typeof remoteMap !== 'object') return false;
+      const hwms = loadSerialHwms();
+      let changed = false;
+      Object.keys(remoteMap).forEach(k => {
+        const n = Number(remoteMap[k]);
+        if (isFinite(n) && n > (hwms[k] || 0)) { hwms[k] = n; changed = true; }
+      });
+      if (changed) {
+        saveSerialHwms();
+        refreshAutoSerialUI();
+      }
+      return changed;
+    }
+    function maxUsedSerial(kind, member) {
+      const m = fixMember(member);
+      const range = serialRangeOf(m);
+      if (!range) return 0;
+      const hwms = loadSerialHwms();
+      let maxN = hwms[`${kind}|${m}`] || 0;
+      const list = kind === 'student' ? (typeof studentData !== 'undefined' ? studentData : []) : (typeof teacherData !== 'undefined' ? teacherData : []);
+      for (const r of list) {
+        if (!r || r.isDemo) continue;
+        const n = parseSerialNum(kind, r.formNo);
+        if (isFinite(n) && n >= range.start && n <= range.end && n > maxN) maxN = n;
+      }
+      return maxN;
+    }
+    function nextSerialFor(kind, member) {
+      const m = fixMember(member);
+      const range = serialRangeOf(m);
+      if (!range) return '';
+      const maxN = maxUsedSerial(kind, m);
+      const next = maxN >= range.start ? maxN + 1 : range.start;
+      if (next > range.end) return '';
+      return `${serialPrefixOf(kind)}-${next}`;
+    }
+    function allocateLocalSerial(kind, member) {
+      const m = fixMember(member);
+      const range = serialRangeOf(m);
+      if (!range) return '';
+      const list = kind === 'student' ? studentData : teacherData;
+      const used = new Set();
+      for (const r of list) {
+        if (!r || r.isDemo) continue;
+        used.add(normCode(r.formNo));
+      }
+      const p = serialPrefixOf(kind);
+      let n = Math.max(range.start, maxUsedSerial(kind, m) + 1);
+      while (n <= range.end && used.has(`${p}-${n}`)) n++;
+      if (n > range.end) return '';
+      bumpSerialHwm(kind, m, n);
+      return `${p}-${n}`;
+    }
+    function refreshAutoSerialUI() {
+      ['student', 'teacher'].forEach(kind => {
+        if (typeof editTarget !== 'undefined' && editTarget[kind]) return;
+        const inp = document.getElementById(`track-${kind}-formNo`);
+        const hintEl = document.getElementById(`track-${kind}-serial-hint`);
+        if (!inp) return;
+        const obj = getDraftObj(kind);
+        const mem = fixMember(obj.collectorMember || '');
+        const serial = mem ? nextSerialFor(kind, mem) : '';
+        inp.value = serial;
+        if (hintEl) {
+          hintEl.textContent = mem
+            ? (serial ? `অটো রেঞ্জ: ${formatSerialRange(kind, mem)}` : `⚠️ রেঞ্জ শেষ (${formatSerialRange(kind, mem)})`)
+            : 'মেম্বার সিলেক্ট করলে সিরিয়াল বসবে';
+        }
+      });
+    }
     const SUBJECTS = ['বাংলা', 'ইংরেজি', 'গণিত', 'উচ্চতর গণিত', 'পদার্থবিজ্ঞান', 'রসায়ন', 'জীববিজ্ঞান', 'আইসিটি', 'আরবি', 'কুরআন মাজিদ ও তাজভিদ', 'হাদিস', 'আকাইদ ও ফিকহ'];
     const LIKERT = ['সম্পূর্ণ একমত', 'একমত', 'নিরপেক্ষ', 'দ্বিমত', 'সম্পূর্ণ দ্বিমত'];
     const EDU_PARENT = ['প্রাতিষ্ঠানিক শিক্ষা নেই', 'প্রাথমিক (৫ম শ্রেণি)', '৮ম শ্রেণি (JSC বা JDC)', 'মাধ্যমিক (SSC বা দাখিল)', 'উচ্চমাধ্যমিক (HSC বা আলিম)', 'স্নাতক (ডিগ্রি, অনার্স বা ফাজিল)', 'স্নাতকোত্তর (মাস্টার্স বা কামিল)', 'কওমি মাদ্রাসা শিক্ষা', 'জানি না'];
@@ -323,7 +450,7 @@
         { k: 't_g9', l: 'গ-৯. পর্যাপ্ত বিষয়ভিত্তিক শিক্ষক আছেন?', t: 'radio', o: ['হ্যাঁ', 'না', 'আংশিকভাবে'] },
         { k: 't_g10', l: 'গ-১০. কোন বিষয়ে শিক্ষক সংকট', t: 'checkbox', o: [...SUBJECTS, 'কোনো বিষয়ে শিক্ষক সংকট নেই', 'অন্যান্য'], other: true },
         { k: 't_g11', l: 'গ-১১. অন্য বিষয়ের শিক্ষক দিয়ে ক্লাস', t: 'radio', o: ['প্রায়ই', 'মাঝে মাঝে', 'না'] },
-        { k: 't_g12', l: 'গ-১২. অন্য কোনো পেশায় যুক্ত?', t: 'radio', o: ['হ্যাঁ', 'না'] },
+        { k: 't_g12', l: 'গ-১২. অন্য কোনো পেশায় যুক্ত?', t: 'radio', o: ['হ্যাঁ', 'না'], hint: 'উত্তর "না" হলে গ-১২(ক) নিজে থেকেই লুকিয়ে যাবে' },
         { k: 't_g12_sub', l: 'গ-১২(ক). পেশার ধরন', t: 'checkbox', o: ['ব্যবসা', 'কৃষিকাজ', 'প্রাইভেট টিউশনি', 'অন্যান্য'], other: true },
         { k: 't_g13', l: 'গ-১৩. কোনো প্রশিক্ষণ পেয়েছেন?', t: 'radio', o: ['হ্যাঁ', 'না'], hint: 'উত্তর "না" হলে গ-১৪ থেকে গ-১৬ নিজে থেকেই লুকিয়ে যাবে' },
         { k: 't_g14', l: 'গ-১৪. প্রশিক্ষণের ধরন', t: 'checkbox', o: ['বিষয়ভিত্তিক প্রশিক্ষণ', 'আইসিটি প্রশিক্ষণ', 'মূল্যায়ন ও পরীক্ষা পদ্ধতির প্রশিক্ষণ', 'বিষয়ভিত্তিক পাঠদান পদ্ধতির প্রশিক্ষণ', 'অন্যান্য'], other: true },
@@ -1300,8 +1427,14 @@
       const curSec = schema[secIdx];
 
       const memberPills = TEAM.map(m =>
-        `<button type="button" class="member-pill ${vals.collectorMember === m ? 'active' : ''}" onclick="setFormVal('${kind}','collectorMember','${m}',true)">${m}</button>`
+        `<button type="button" class="member-pill ${vals.collectorMember === m ? 'active' : ''}" title="সিরিয়াল রেঞ্জ: ${formatSerialRange('student', m)} / ${formatSerialRange('teacher', m)}" onclick="setFormVal('${kind}','collectorMember','${m}',true)">${m}</button>`
       ).join('');
+      const autoSerialVal = isEdit ? (vals.formNo || '') : (vals.collectorMember ? nextSerialFor(kind, vals.collectorMember) : '');
+      const serialHint = isEdit
+        ? 'সম্পাদনা মোড (সিরিয়াল পরিবর্তনযোগ্য নয়)'
+        : (vals.collectorMember
+            ? (autoSerialVal ? `অটো রেঞ্জ: ${formatSerialRange(kind, vals.collectorMember)}` : `⚠️ রেঞ্জ শেষ (${formatSerialRange(kind, vals.collectorMember)})`)
+            : 'মেম্বার সিলেক্ট করলে সিরিয়াল বসবে');
 
       const stepperHtml = schema.map((s, i) =>
         `<button type="button" class="step-tab ${s.id === curSec.id ? 'active' : ''}" onclick="jumpFormStep('${kind}','${s.id}',true)"><span class="step-num">${i + 1}</span><span>${s.title}</span></button>`
@@ -1348,15 +1481,18 @@
               ${!isEdit ? `<div class="text-[11px] ${batchState.batchMode ? (batchState.activeMember ? 'text-[var(--accent-teal)]' : 'text-[var(--accent-amber)]') : 'text-[var(--text-muted)]'}">
                 ${batchState.batchMode
                   ? (batchState.activeMember
-                      ? `🔒 লকড (${batchState.deviceId}): পরবর্তী সব ফরমে "${batchState.activeMember}" অটোমেটিক সিলেক্ট থাকবে (অন্য ফোনে বা নতুন ইনকগনিটোতে এটি যাবে না)।`
-                      : `যেকোনো একটি নাম সিলেক্ট করলে শুধুমাত্র এই ব্রাউজার/ফোনে (${batchState.deviceId}) অটোমেটিক সিলেক্টেড থাকবে।`)
+                      ? `🔒 লকড (${batchState.deviceId}): পরবর্তী সব ফরমে "${batchState.activeMember}" অটোমেটিক সিলেক্ট থাকবে (সিরিয়াল রেঞ্জ: ${formatSerialRange('student', batchState.activeMember)} / ${formatSerialRange('teacher', batchState.activeMember)})।`
+                      : `যেকোনো একটি নাম সিলেক্ট করলে শুধুমাত্র এই ব্রাউজার/ফোনে (${batchState.deviceId}) অটোমেটিক সিলেক্টেড থাকবে ও আলাদা সিরিয়াল রেঞ্জ চালু হবে।`)
                   : `ব্যাচ মোড বন্ধ — প্রতিটি ফরম এন্ট্রির সময় আলাদাভাবে নাম সিলেক্ট করতে হবে।`}
               </div>` : ''}
             </div>
             <div class="tracking-grid">
-              <div><label class="text-[11px] font-semibold">ফরম নম্বর *</label><input autocomplete="off" class="field-input mt-1 num" value="${esc(vals.formNo)}" oninput="setFormVal('${kind}','formNo',this.value)" placeholder="${kind === 'student' ? 'S-101' : 'T-01'}" /></div>
+              <div>
+                <label class="text-[11px] font-semibold flex items-center gap-1">ফরম নম্বর (অটো) <span class="text-[10px] px-1.5 py-0.2 rounded-full tint-soft text-[var(--accent-teal)] font-bold">🔒 লকড</span></label>
+                <input id="track-${kind}-formNo" readonly tabindex="-1" autocomplete="off" aria-readonly="true" class="field-input mt-1 num font-bold text-[var(--accent-teal)] cursor-not-allowed select-all opacity-95" value="${esc(autoSerialVal)}" placeholder="${vals.collectorMember ? '' : 'মেম্বার সিলেক্ট করুন'}" title="স্বয়ংক্রিয় সিরিয়াল নম্বর — ম্যানুয়ালি পরিবর্তন করা যাবে না" />
+                <div id="track-${kind}-serial-hint" class="text-[10px] text-[var(--text-muted)] mt-0.5 num">${esc(serialHint)}</div>
+              </div>
               <div><label class="text-[11px] font-semibold">প্রতিষ্ঠান কোড *</label><input id="track-${kind}-instCode" autocomplete="off" class="field-input mt-1 num" value="${esc(vals.instCode)}" oninput="setFormVal('${kind}','instCode',this.value)" placeholder="DM-101" /></div>
-              <div><label class="text-[11px] font-semibold">উত্তরদাতার কোড *</label><input autocomplete="off" class="field-input mt-1 num" value="${esc(vals.respCode)}" oninput="setFormVal('${kind}','respCode',this.value)" placeholder="R-01" /></div>
               <div>
                 <label class="text-[11px] font-semibold">বিভাগ</label>
                 <select id="track-${kind}-division" autocomplete="off" class="field-select mt-1" onchange="setFormVal('${kind}','division',this.value)">
@@ -1465,13 +1601,28 @@
       if (editTarget[kind]) editTarget[kind] = obj;
       else writeRawDraft(kind, obj);
     }
+    function clearHiddenDraftKeys(obj) {
+      const hid = hiddenKeys(obj);
+      let cleared = false;
+      hid.forEach(k => {
+        if (Object.prototype.hasOwnProperty.call(obj, k)) { delete obj[k]; cleared = true; }
+        if (Object.prototype.hasOwnProperty.call(obj, k + '_other')) { delete obj[k + '_other']; cleared = true; }
+      });
+      return cleared;
+    }
     function setFormVal(kind, key, val, rerender = false) {
+      if (key === 'formNo' && !editTarget[kind]) return; // সিরিয়াল নম্বর সম্পূর্ণ অটো ও রিড-অনলি
       const obj = getDraftObj(kind);
       obj[key] = val;
+      if (key === 'collectorMember' && !editTarget[kind]) {
+        const cleanMem = TEAM.includes(fixMember(val)) ? fixMember(val) : '';
+        obj.formNo = cleanMem ? nextSerialFor(kind, cleanMem) : '';
+      }
       if (key === 'division' && typeof BDGeo !== 'undefined' && obj.district && BDGeo.divisionOf(obj.district) !== val) {
         obj.district = '';
         const dt = document.getElementById(`track-${kind}-district`); if (dt) dt.value = '';
       }
+      if (SKIP_RULES.some(r => r.trigger === key)) clearHiddenDraftKeys(obj);
       setDraftObj(kind, obj);
       if (!editTarget[kind] && batchState.batchMode) {
         if (key === 'collectorMember') {
@@ -1482,7 +1633,7 @@
           const otherKind = kind === 'student' ? 'teacher' : 'student';
           syncDraftField(otherKind, 'collectorMember', clean, false);
           syncBatchUI();
-          if (changed && clean) showToast(`"${clean}" এই ব্রাউজার/ফোনের জন্য অটো-সিলেক্টেড হলো`);
+          if (changed && clean) showToast(`"${clean}" এই ব্রাউজার/ফোনের জন্য অটো-সিলেক্টেড হলো (${formatSerialRange(kind, clean)})`);
         } else if (key === 'instCode') {
           batchState.batchInst = val; saveBatchSettings();
           const el = document.getElementById('batch-inst'); if (el && document.activeElement !== el) el.value = val || '';
@@ -1517,6 +1668,7 @@
         arr.push(opt);
       }
       obj[key] = arr;
+      if (SKIP_RULES.some(r => r.trigger === key)) clearHiddenDraftKeys(obj);
       setDraftObj(kind, obj);
       refreshField(kind, key);
     }
@@ -1606,7 +1758,7 @@
           id: `demo_s_${i}_${Date.now()}`, type: 'student', isDemo: true,
           collectorMember: pick(TEAM), collectorName: 'গবেষণা টিম',
           ...(typeof BDGeo !== 'undefined' ? (() => { const d = pick(BDGeo.ALL_DISTRICTS); return { division: d.division, district: d.name }; })() : {}),
-          formNo: `S-${100 + i}`, instCode: pick(insts), respCode: `RS-${i}`, date: '2026-12-20',
+          formNo: `S-${100 + i}`, instCode: pick(insts), date: '2026-12-20',
           s_consent: 'হ্যাঁ', s_q1: Math.random() > 0.45 ? 'ছেলে' : 'মেয়ে', s_q2: 14 + Math.floor(Math.random() * 4),
           s_q3: pick(['৯ম', '১০ম', 'একাদশ', 'দ্বাদশ']), s_q4: pick(['বিজ্ঞান', 'মানবিক', 'ব্যবসায় শিক্ষা']),
           s_q5: pick(AREAS), s_q6_gpa: gpa, s_q6_status: gpa >= 2.2 ? 'পাস' : 'ফেল',
@@ -1643,7 +1795,7 @@
           id: `demo_t_${i}_${Date.now()}`, type: 'teacher', isDemo: true,
           collectorMember: pick(TEAM), collectorName: 'গবেষণা টিম',
           ...(typeof BDGeo !== 'undefined' ? (() => { const d = pick(BDGeo.ALL_DISTRICTS); return { division: d.division, district: d.name }; })() : {}),
-          formNo: `T-${10 + i}`, instCode: pick(insts), respCode: `RT-${i}`, date: '2026-12-20',
+          formNo: `T-${10 + i}`, instCode: pick(insts), date: '2026-12-20',
           t_consent: 'হ্যাঁ', t_edu: pick(['স্নাতকোত্তর বা কামিল', 'স্নাতক (অনার্স, পাস বা ফাজিল)']),
           t_age: pick(['৩০ বছরের কম', '৩০ থেকে ৩৯ বছর', '৪০ থেকে ৪৯ বছর', '৫০ বছর বা তার বেশি']),
           t_gender: Math.random() > 0.25 ? 'পুরুষ' : 'নারী',
@@ -2696,14 +2848,28 @@
         const list = kind === 'student' ? studentData : teacherData;
         if (!requireMemberSelected(kind)) return;
         const obj = getDraftObj(kind);
-        obj.formNo = normCode(obj.formNo); obj.instCode = normCode(obj.instCode); obj.respCode = normCode(obj.respCode);
+        if (!isEdit) {
+          obj.formNo = nextSerialFor(kind, obj.collectorMember);
+        } else {
+          obj.formNo = normCode(obj.formNo);
+        }
+        obj.instCode = normCode(obj.instCode);
         const res = validateRecord(kind, obj);
         const pre = [];
-        if (!obj.formNo) pre.push({ key: null, msg: 'ফরম নম্বর আবশ্যক', step: null });
+        if (!obj.formNo) {
+          pre.push({
+            key: null,
+            msg: serialRangeOf(obj.collectorMember)
+              ? `"${obj.collectorMember}"-এর সিরিয়াল রেঞ্জ (${formatSerialRange(kind, obj.collectorMember)}) শেষ হয়ে গেছে`
+              : 'সিরিয়াল নম্বর তৈরি করা যায়নি — মেম্বার নির্বাচন করুন',
+            step: null
+          });
+        }
         if (!obj.instCode) pre.push({ key: null, msg: 'প্রতিষ্ঠান কোড আবশ্যক', step: null });
-        if (!obj.respCode) pre.push({ key: null, msg: 'উত্তরদাতার কোড আবশ্যক', step: null });
-        if (obj.formNo && obj.instCode && list.some(r => r.id !== obj.id && dupKey(r) === dupKey(obj)))
+        if (obj.formNo && isEdit && obj.instCode && list.some(r => r.id !== obj.id && dupKey(r) === dupKey(obj)))
           pre.push({ key: null, msg: `ফরম নম্বর "${obj.formNo}" এই প্রতিষ্ঠানে আগেই এন্ট্রি করা হয়েছে`, step: null });
+        if (obj.formNo && !isEdit && list.some(r => !r.isDemo && r.id !== obj.id && normCode(r.formNo) === obj.formNo))
+          pre.push({ key: null, msg: `সিরিয়াল নম্বর "${obj.formNo}" আগেই ব্যবহৃত হয়েছে — আবার চেষ্টা করুন`, step: null });
         formErrors[kind] = [...pre, ...res.errors];
         if (formErrors[kind].length) {
           renderDynamicForm(kind, true);
@@ -2712,6 +2878,13 @@
           return;
         }
         const prev = isEdit ? list.find(r => r.id === obj.id) : null;
+        if (!isEdit) {
+          res.cleaned.formNo = allocateLocalSerial(kind, obj.collectorMember);
+          if (!res.cleaned.formNo) {
+            showToast('সিরিয়াল রেঞ্জ শেষ হয়ে গেছে', 'error');
+            return;
+          }
+        }
         const rec = {
           ...res.cleaned,
           id: isEdit ? obj.id : newId(kind),
@@ -2720,6 +2893,7 @@
           _ts: prev && prev._ts ? prev._ts : new Date().toISOString(),
           ...(isEdit ? { _upd: new Date().toISOString() } : {})
         };
+        if (rec.formNo && rec.collectorMember) bumpSerialHwm(kind, rec.collectorMember, rec.formNo);
         if (!doSubmit) Sync.stage(kind, rec, !isEdit);       // সংরক্ষণ: শুধু এই ফোনে থাকে, শিটে যায় না
         const ok = await idbPut(kind === 'student' ? 'students' : 'teachers', rec);
         if (isEdit) { const idx = list.findIndex(r => r.id === rec.id); if (idx >= 0) list[idx] = rec; else list.push(rec); editTarget[kind] = null; }
@@ -2730,7 +2904,7 @@
         if (!db) mirrorNow();
         if (!ok && db) showToast('ডাটাবেজে লিখতে সমস্যা হয়েছে — এখনই JSON ব্যাকআপ নিন', 'error');
         else if (!doSubmit) showToast(`${kindLabel} ফরম (${rec.formNo}) এই ফোনে সংরক্ষিত হয়েছে — শিটে পাঠাতে "সাবমিট করুন" চাপুন`);
-        if (doSubmit) Sync.submit(kind, rec).then(r => showSubmitToast(kindLabel, rec.formNo, r, ok));
+        if (doSubmit) Sync.submit(kind, rec, { isNew: !isEdit }).then(r => showSubmitToast(kindLabel, r && r.formNo ? r.formNo : rec.formNo, r, ok));
         if (isEdit) { currentTableTab = kind; switchView('records'); setTableTab(kind); return; }
         if (batchState.batchMode) {
           if (TEAM.includes(rec.collectorMember)) batchState.activeMember = rec.collectorMember;
@@ -2739,9 +2913,9 @@
           if (rec.district) batchState.batchDistrict = rec.district;
           if (rec.date) { batchState.batchDate = rec.date; batchState.batchDateDay = today(); }
           saveBatchSettings(); syncBatchUI();
-          if (batchNext) setDraftObj(kind, { ...(nextFormNo(rec.formNo) ? { formNo: nextFormNo(rec.formNo) } : {}), ...(kind === 'student' && rec.s_q5 ? { s_q5: rec.s_q5 } : {}) });
+          if (batchNext && kind === 'student' && rec.s_q5) setDraftObj(kind, { s_q5: rec.s_q5 });
         } else if (batchNext) {
-          setDraftObj(kind, { division: rec.division, district: rec.district, instCode: rec.instCode, date: rec.date, ...(nextFormNo(rec.formNo) ? { formNo: nextFormNo(rec.formNo) } : {}), ...(kind === 'student' && rec.s_q5 ? { s_q5: rec.s_q5 } : {}) });
+          setDraftObj(kind, { division: rec.division, district: rec.district, instCode: rec.instCode, date: rec.date, ...(kind === 'student' && rec.s_q5 ? { s_q5: rec.s_q5 } : {}) });
         }
         activeStep[kind] = kind === 'student' ? 'k' : 'tk';
         saveUIState();
@@ -2836,45 +3010,91 @@
     const stBadge = (x) => `<span class="st-badge st-${x}" title="${ST_TIP[x]}">${ST_LABEL[x]}</span>`;
     let tblStatus = 'all';
     const hayCache = new WeakMap();
-    const haystack = (r) => { let h = hayCache.get(r); if (h === undefined) { h = JSON.stringify(r).toLowerCase(); hayCache.set(r, h); } return h; };
+    const HAY_SKIP_KEYS = new Set(['id', 'type', 'isDemo', '_upd']);
+    function flattenSearchVal(v, out) {
+      if (v === null || v === undefined || v === '') return;
+      if (Array.isArray(v)) { for (const x of v) flattenSearchVal(x, out); return; }
+      if (typeof v === 'object') { for (const k in v) flattenSearchVal(v[k], out); return; }
+      out.push(nfc(v));
+    }
+    const haystack = (r) => {
+      let h = hayCache.get(r);
+      if (h === undefined) {
+        const parts = [];
+        for (const k in r) {
+          if (HAY_SKIP_KEYS.has(k)) continue;
+          flattenSearchVal(r[k], parts);
+        }
+        h = parts.join(' ').toLowerCase();
+        hayCache.set(r, h);
+      }
+      return h;
+    };
     let searchTimer = null;
-    function searchRecords() { clearTimeout(searchTimer); searchTimer = setTimeout(renderRecordsTable, 250); }
+    function syncTblSearchUI() {
+      const inp = document.getElementById('tbl-search');
+      const clr = document.getElementById('tbl-search-clear');
+      if (clr) clr.classList.toggle('hidden', !(inp && inp.value));
+    }
+    function searchRecords() {
+      syncTblSearchUI();
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(renderRecordsTable, 40);
+    }
+    function clearTblSearch() {
+      const inp = document.getElementById('tbl-search');
+      if (inp) { inp.value = ''; inp.focus(); }
+      syncTblSearchUI();
+      renderRecordsTable();
+    }
     function setTblStatus(v) { tblStatus = v; renderRecordsTable(); }
     function renderRecordsTable() {
-      const q = nfc(document.getElementById('tbl-search').value || '').toLowerCase();
-      const mf = document.getElementById('tbl-member').value, inf = document.getElementById('tbl-inst').value;
+      const rawQ = nfc((document.getElementById('tbl-search') || {}).value || '').trim();
+      const q = rawQ.toLowerCase();
+      const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
+      syncTblSearchUI();
+      const mf = (document.getElementById('tbl-member') || {}).value || '';
+      const inf = (document.getElementById('tbl-inst') || {}).value || '';
       const sort = (document.getElementById('tbl-sort') || {}).value || 'new';
       const sig = [currentTableTab, q, mf, inf, sort, tblStatus].join('|');
       if (sig !== tblSig) { tblSig = sig; tblPage = 1; }
       const isS = currentTableTab === 'student';
-      let rows = (isS ? studentData : teacherData).filter(r => (!mf || r.collectorMember === mf) && (!inf || r.instCode === inf) && (!q || haystack(r).includes(q)));
+      let rows = (isS ? studentData : teacherData).filter(r => {
+        if (mf && r.collectorMember !== mf) return false;
+        if (inf && r.instCode !== inf) return false;
+        if (!tokens.length) return true;
+        const h = haystack(r);
+        return tokens.every(tok => h.includes(tok));
+      });
       const gc = { all: rows.length, synced: 0, pending: 0, local: 0, off: 0, demo: 0 };
       rows.forEach(r => { gc[ST_GROUP[recStatus(currentTableTab, r)]]++; });
       const chips = [['all', 'সব'], ...(Sync.enabled() ? [['synced', 'সিঙ্কড'], ['pending', 'অপেক্ষমাণ']] : [['off', 'ফোনে (সিঙ্ক বন্ধ)']]), ['local', 'লোকাল'], ...(gc.demo ? [['demo', 'ডেমো']] : [])];
       if (tblStatus !== 'all' && !chips.some(c => c[0] === tblStatus)) tblStatus = 'all';
       const strip = document.getElementById('tbl-status-strip');
-      if (strip) strip.innerHTML = '<span class="text-[11px] text-[var(--text-muted)]">স্ট্যাটাস:</span>' + chips.map(([k, l]) => `<button type="button" class="st-chip ${tblStatus === k ? 'on' : ''}" onclick="setTblStatus('${k}')">${l} <span class="num">${gc[k]}</span></button>`).join('');
+      if (strip) strip.innerHTML = '<span class="text-[11px] text-[var(--text-muted)]">স্ট্যাটাস:</span>' + chips.map(([k, l]) => `<button type="button" class="st-chip ${tblStatus === k ? 'on' : ''}" onclick="setTblStatus('${k}')">${l} <span class="num">${gc[k]}</span></button>`).join('') + (q ? `<span class="text-[11px] font-semibold text-[var(--accent-teal)] ml-auto">সার্চ ফলাফল: <span class="num">${gc.all}</span>টি</span>` : '');
       if (tblStatus !== 'all') rows = rows.filter(r => ST_GROUP[recStatus(currentTableTab, r)] === tblStatus);
       const ts = (r) => r._ts || '';
       rows.sort(sort === 'old' ? (a, b) => ts(a).localeCompare(ts(b)) : sort === 'form' ? (a, b) => String(a.formNo).localeCompare(String(b.formNo), 'en', { numeric: true }) : sort === 'low' ? (a, b) => completeness(currentTableTab, a) - completeness(currentTableTab, b) : (a, b) => ts(b).localeCompare(ts(a)));
       const pages = Math.max(1, Math.ceil(rows.length / TBL_PER)); tblPage = Math.min(tblPage, pages);
-      document.getElementById('tbl-head').innerHTML = `<tr><th class="py-2 pr-3">ফরম নং</th><th>স্ট্যাটাস</th><th>প্রতিষ্ঠান</th><th>মেম্বার</th><th>${isS ? 'এলাকা' : 'লিঙ্গ'}</th><th>${isS ? 'GPA' : 'MPO'}</th><th>${isS ? 'ফলাফল' : 'সন্তুষ্টি'}</th><th>পূর্ণতা</th><th>অ্যাকশন</th></tr>`;
+      document.getElementById('tbl-head').innerHTML = `<tr><th class="py-2 pr-3">ফরম নং</th><th>স্ট্যাটাস</th><th>প্রতিষ্ঠান</th><th>জেলা</th><th>মেম্বার</th><th>${isS ? 'এলাকা' : 'লিঙ্গ'}</th><th>${isS ? 'GPA' : 'MPO'}</th><th>${isS ? 'ফলাফল' : 'সন্তুষ্টি'}</th><th>পূর্ণতা</th><th>অ্যাকশন</th></tr>`;
       const page = rows.slice((tblPage - 1) * TBL_PER, tblPage * TBL_PER);
       document.getElementById('tbl-body').innerHTML = page.length ? page.map(r => {
         const c = completeness(currentTableTab, r);
         const sx = recStatus(currentTableTab, r);
+        const loc = r.district ? `${r.district}${r.division ? ` (${r.division})` : ''}` : (r.division || '—');
         return `<tr class="row-${sx}">
           <td class="py-2.5 pr-3 font-bold"><span class="num">${esc(r.formNo)}</span></td>
           <td class="pr-3">${stBadge(sx)}</td>
-          <td class="num">${esc(r.instCode)}</td>
-          <td class="font-semibold text-[var(--accent-teal)]">${esc(r.collectorMember || '—')}</td>
-          <td>${esc(isS ? (r.s_q5 || '—') : (r.t_gender || '—'))}</td>
-          <td class="num">${esc(isS ? (r.s_q6_gpa || '—') : (r.t_g1 || '—'))}</td>
-          <td>${esc(isS ? (r.s_q6_status || '—') : (r.t_g21 || '—'))}</td>
-          <td class="num ${c < 30 ? 'text-amber-400 font-bold' : ''}">${c}%</td>
+          <td class="num pr-3">${esc(r.instCode)}</td>
+          <td class="pr-3 text-xs">${esc(loc)}</td>
+          <td class="font-semibold text-[var(--accent-teal)] pr-3">${esc(r.collectorMember || '—')}</td>
+          <td class="pr-3">${esc(isS ? (r.s_q5 || '—') : (r.t_gender || '—'))}</td>
+          <td class="num pr-3">${esc(isS ? (r.s_q6_gpa || '—') : (r.t_g1 || '—'))}</td>
+          <td class="pr-3">${esc(isS ? (r.s_q6_status || '—') : (r.t_g21 || '—'))}</td>
+          <td class="num pr-3 ${c < 30 ? 'text-amber-400 font-bold' : ''}">${c}%</td>
           <td class="py-2"><div class="act-cell"><button onclick="viewDetail('${currentTableTab}','${r.id}')" class="btn-ghost !py-1 !px-2 text-xs">দেখুন</button><button onclick="editRec('${currentTableTab}','${r.id}')" class="btn-ghost !py-1 !px-2 text-xs">এডিট</button>${Sync.isLocal(currentTableTab, r.id) ? `<button onclick="submitLocal('${currentTableTab}','${r.id}')" class="btn-amber !py-1 !px-2 text-xs">সাবমিট</button>` : ''}<button onclick="deleteRec('${currentTableTab}','${r.id}')" class="btn-danger !py-1 !px-2 text-xs">মুছুন</button></div></td>
         </tr>`;
-      }).join('') : `<tr><td colspan="9" class="py-10 text-center text-[var(--text-muted)]">কোনো ফরম পাওয়া যায়নি। ফিল্টার বদলান বা নতুন ফরম যোগ করুন।</td></tr>`;
+      }).join('') : `<tr><td colspan="10" class="py-10 text-center text-[var(--text-muted)]">${q ? `<div class="space-y-2"><div class="font-bold text-sm text-[var(--text-primary)]">No Results Found</div><div class="text-xs">"${esc(rawQ)}"-এর সাথে কোনো ফরম পাওয়া যায়নি।</div><button type="button" onclick="clearTblSearch()" class="btn-ghost !py-1 !px-3 text-xs">সার্চ ক্লিয়ার করুন</button></div>` : 'কোনো ফরম পাওয়া যায়নি। ফিল্টার বদলান বা নতুন ফরম যোগ করুন।'}</td></tr>`;
       document.getElementById('tbl-pager').innerHTML = rows.length > TBL_PER ? `<button class="btn-ghost text-xs" ${tblPage <= 1 ? 'disabled' : ''} onclick="tblPage--;renderRecordsTable()">আগের পাতা</button><span class="num text-xs">${tblPage} / ${pages} (মোট ${rows.length}টি)</span><button class="btn-ghost text-xs" ${tblPage >= pages ? 'disabled' : ''} onclick="tblPage++;renderRecordsTable()">পরের পাতা</button>` : `<span class="num text-xs text-[var(--text-muted)]">মোট ${rows.length}টি</span>`;
     }
     function viewDetail(kind, id) {
@@ -2918,7 +3138,7 @@
 
     // ---------- Exports ----------
     const OTHER_SUFFIX = ' — অন্যান্য লেখা';
-    const META_COLS = { 'ফরম নম্বর': 'formNo', 'প্রতিষ্ঠান কোড': 'instCode', 'উত্তরদাতার কোড': 'respCode', 'বিভাগ': 'division', 'জেলা': 'district', 'তারিখ': 'date', 'ডাটা এন্ট্রি মেম্বার': 'collectorMember', 'সংগ্রহকারীর নাম': 'collectorName' };
+    const META_COLS = { 'ফরম নম্বর': 'formNo', 'প্রতিষ্ঠান কোড': 'instCode', 'বিভাগ': 'division', 'জেলা': 'district', 'তারিখ': 'date', 'ডাটা এন্ট্রি মেম্বার': 'collectorMember', 'সংগ্রহকারীর নাম': 'collectorName' };
     function exportList(kind) { const a = kind === 'student' ? studentData : teacherData; return settings.excludeDemo ? a.filter(r => !r.isDemo) : a; }
     function setExcludeDemo(v) { settings.excludeDemo = !!v; saveSettings(); }
     function safeCell(v) { return (typeof v === 'string' && /^[=+@\t\r]/.test(v)) ? "'" + v : v; }
@@ -3182,8 +3402,8 @@
     async function installApp() {
       if (deferredInstall) { deferredInstall.prompt(); await deferredInstall.userChoice; deferredInstall = null; return; }
       const a = document.createElement('a');
-      a.href = 'downloads/BMEPAP-v6.0.6.apk';
-      a.download = 'BMEPAP-v6.0.6.apk';
+      a.href = 'downloads/BMEPAP-v6.0.7.apk';
+      a.download = 'BMEPAP-v6.0.7.apk';
       a.click();
     }
     window.showAppUpdateBanner = function (info) {

@@ -34,5 +34,5 @@
 
 /downloads/*.apk
   Content-Type: application/vnd.android.package-archive
-  Content-Disposition: attachment; filename="BMEPAP-v6.0.6.apk"
+  Content-Disposition: attachment; filename="BMEPAP-v6.0.7.apk"
   Cache-Control: public, max-age=3600

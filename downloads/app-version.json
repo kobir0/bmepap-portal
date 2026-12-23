@@ -1,10 +1,7 @@
 {
-  "versionCode": 606,
-  "versionName": "6.0.6",
-  "minSupportedVersionCode": 601,
-  "downloadUrl": "https://bmepap.netlify.app/downloads/BMEPAP-v6.0.6.apk",
-  "fileName": "BMEPAP-v6.0.6.apk",
-  "sizeMB": 3.4,
-  "releaseNotes": "শিক্ষার্থী ফর্মে ৬(ক) 'পাস' সিলেক্ট করলে ৬(খ) ফেল করা বিষয় অটোমেটিক হাইড হবে এবং Apps Script v6.1.1-এ আপডেট করা হয়েছে।",
-  "updatedAt": "2026-12-23"
+  "versionCode": 607,
+  "versionName": "6.0.7",
+  "downloadUrl": "https://bmepap.netlify.app/downloads/BMEPAP-v6.0.7.apk",
+  "forceUpdate": false,
+  "releaseNotes": "৬ জন অপারেটরের আলাদা অটো ও ডুপ্লিকেট-মুক্ত সিরিয়াল রেঞ্জ (S/T 1000–6999), রিড-অনলি ফরম নম্বর, 'উত্তরদাতার কোড' বাদ, রিয়েল-টাইম ফুল-রো ডাটা টেবিল সার্চ, শিক্ষক ফর্মে গ-১২→গ-১২(ক) ও শিক্ষার্থী ৬(ক)→৬(খ) অটো হাইড+ক্লিয়ার এবং ঘ-৫ মাল্টি-সিলেক্ট আপডেট।"
 }

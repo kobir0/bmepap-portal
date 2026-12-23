@@ -122,17 +122,21 @@ const Sync = (() => {
     for (let i = 0; i < 130 && running; i++) await new Promise(r => setTimeout(r, 250));   // চলমান সাইকেল শেষ হোক
     errCount = 0; await cycle();
   }
-  async function submit(kind, rec) {
+  async function submit(kind, rec, opts) {
     if (!rec || !rec.id) return { status: 'error' };
     if (rec.isDemo) return { status: 'demo' };
     const k = okey(kind, rec.id);
+    const wasLocalNew = !!(st.local[k] && st.local[k].n === 1);
+    const isNew = !!(opts && opts.isNew) || wasLocalNew;
     delete st.local[k];
-    if (!enabled()) { save(); setMode(); renderStatus(); return { status: 'nosheet' }; }
-    st.outbox[k] = { kind, id: rec.id, op: 'put', seq: ++st.seq };
+    if (!enabled()) { save(); setMode(); renderStatus(); return { status: 'nosheet', formNo: rec.formNo }; }
+    st.outbox[k] = { kind, id: rec.id, op: 'put', seq: ++st.seq, ...(isNew ? { autoSerial: true } : {}) };
     save(); setMode();
-    if (!navigator.onLine) { renderStatus(); return { status: 'offline' }; }
+    if (!navigator.onLine) { renderStatus(); return { status: 'offline', formNo: rec.formNo }; }
     await flushNow(); schedule();
-    if (!st.outbox[k]) return { status: 'ok' };
+    const updated = listOf(kind).find(r => r.id === rec.id);
+    const finalNo = (updated && updated.formNo) || rec.formNo;
+    if (!st.outbox[k]) return { status: 'ok', formNo: finalNo };
     return { status: !navigator.onLine ? 'offline' : 'error', error: lastErr };
   }
   async function submitAllLocal() {
@@ -168,7 +172,7 @@ const Sync = (() => {
   }
 
   function labelMaps() {
-    const meta = { formNo: 'ফরম নম্বর', instCode: 'প্রতিষ্ঠান কোড', respCode: 'উত্তরদাতার কোড', division: 'বিভাগ', district: 'জেলা', date: 'তারিখ', collectorMember: 'ডাটা এন্ট্রি মেম্বার', collectorName: 'সংগ্রহকারীর নাম', _ts: 'এন্ট্রির সময়' };
+    const meta = { formNo: 'ফরম নম্বর', instCode: 'প্রতিষ্ঠান কোড', division: 'বিভাগ', district: 'জেলা', date: 'তারিখ', collectorMember: 'ডাটা এন্ট্রি মেম্বার', collectorName: 'সংগ্রহকারীর নাম', _ts: 'এন্ট্রির সময়' };
     const out = {};
     ['student', 'teacher'].forEach(kind => {
       const m = Object.assign({}, meta);
@@ -187,7 +191,7 @@ const Sync = (() => {
       if (st.local[k]) { delete st.outbox[k]; continue; }          // সাবমিট না করা ফরম কখনো শিটে যায় না
       const rec = listOf(o.kind).find(r => r.id === o.id);
       if (!rec || rec.isDemo) { delete st.outbox[k]; continue; }   // gone locally -> nothing to push
-      ops.push({ kind: o.kind, op: 'put', id: o.id, rec }); sent.push(o);
+      ops.push({ kind: o.kind, op: 'put', id: o.id, rec, ...(o.autoSerial ? { autoSerial: true } : {}) }); sent.push(o);
     }
     return { ops, sent };
   }
@@ -208,6 +212,7 @@ const Sync = (() => {
       }
       if (!c.rec) continue;
       const rec = normalizeRecord(c.rec, kind); rec.id = c.id; rec.isDemo = false;
+      if (rec.formNo && rec.collectorMember && typeof bumpSerialHwm === 'function') bumpSerialHwm(kind, rec.collectorMember, rec.formNo);
       if (idx >= 0) {
         if (JSON.stringify(list[idx]) === JSON.stringify(rec)) continue;
         list[idx] = rec;
@@ -218,7 +223,7 @@ const Sync = (() => {
     for (const kind of ['student', 'teacher']) await idbBulk(storeOf(kind), dirty[kind].puts, dirty[kind].dels);
     if (changed) {
       st.pulled += changed; st.lastChange = Date.now();
-      try { mirrorLS(); updateBadges(); } catch (_) {}
+      try { mirrorLS(); updateBadges(); if (typeof refreshAutoSerialUI === 'function') refreshAutoSerialUI(); } catch (_) {}
       scheduleRefresh();
       if (seenFirstPull && foreign) showToast(`অন্য সদস্যদের থেকে ${foreign}টি নতুন/আপডেট ফরম এসেছে`, 'info');
     }
@@ -520,6 +525,31 @@ const Sync = (() => {
         if (prev) prevUserPending = '';
         if (r.version) remoteVersion = String(r.version);
         if (r.online) processPresence(r.online, r.activity, r.presenceOk !== false);
+        if (r.serialHwms && typeof mergeRemoteSerialHwms === 'function') mergeRemoteSerialHwms(r.serialHwms);
+        if (r.assignedSerials && typeof r.assignedSerials === 'object') {
+          const reassigned = [];
+          for (const key of Object.keys(r.assignedSerials)) {
+            const sep = key.indexOf('|');
+            if (sep < 0) continue;
+            const kind = key.slice(0, sep), id = key.slice(sep + 1);
+            const serverNo = normCode(r.assignedSerials[key]);
+            if (!serverNo) continue;
+            const list = listOf(kind);
+            const rec = list.find(x => x.id === id);
+            if (!rec) continue;
+            if (rec.collectorMember && typeof bumpSerialHwm === 'function') bumpSerialHwm(kind, rec.collectorMember, serverNo);
+            if (rec.formNo !== serverNo) {
+              const oldNo = rec.formNo;
+              rec.formNo = serverNo;
+              await idbBulk(storeOf(kind), [rec], []);
+              reassigned.push(`${oldNo} → ${serverNo}`);
+            }
+          }
+          if (reassigned.length) {
+            try { mirrorLS(); if (typeof refreshAutoSerialUI === 'function') refreshAutoSerialUI(); } catch (_) {}
+            showToast(`ডুপ্লিকেট এড়াতে সার্ভার থেকে সিরিয়াল আপডেট: ${reassigned.slice(0, 3).join(', ')}`, 'warn');
+          }
+        }
         if (r.stats) {
           lastStats = r.stats;
           if (r.stats.errors && r.stats.errors.length) {
@@ -637,6 +667,7 @@ const Sync = (() => {
       });
       if (r.version) remoteVersion = String(r.version);
       if (r.online) processPresence(r.online, r.activity, r.presenceOk !== false);
+      if (r.serialHwms && typeof mergeRemoteSerialHwms === 'function') mergeRemoteSerialHwms(r.serialHwms);
       showToast(`সংযোগ ঠিক আছে ✓ (শিটে শিক্ষার্থী ${r.students}, শিক্ষক ${r.teachers}${r.version ? ', v' + r.version : ''})`);
       renderStatus();
     } catch (e) { showToast('সংযোগ ব্যর্থ: ' + ((e && e.message) || e), 'error'); }
@@ -661,9 +692,10 @@ const Sync = (() => {
       const msg = `কলাম সিরিয়াল আপডেট সম্পন্ন ✓ (শিক্ষার্থী: ${s && s.rows || 0} সারি / ${s && s.columns || 0} কলাম, শিক্ষক: ${t && t.rows || 0} সারি / ${t && t.columns || 0} কলাম)`;
       showToast(msg);
       if (r.version) remoteVersion = String(r.version);
+      if (r.serialHwms && typeof mergeRemoteSerialHwms === 'function') mergeRemoteSerialHwms(r.serialHwms);
       renderStatus();
     } catch (e) {
-      showToast('কলাম আপডেট ব্যর্থ (Apps Script v6.1.0 ডিপ্লয় করুন): ' + ((e && e.message) || e), 'error');
+      showToast('কলাম আপডেট ব্যর্থ (Apps Script v6.2.0 ডিপ্লয় করুন): ' + ((e && e.message) || e), 'error');
     }
   }
   function resetCursor() { st.cursor = 0; save(); }

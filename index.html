@@ -333,8 +333,8 @@ tbody tr:hover { background: color-mix(in srgb, var(--accent-teal) 5%, transpare
 .geo-item:hover, .geo-item.active { background: var(--sel-bg); color: var(--accent-teal); font-weight: 700; }
 .geo-empty { padding: 8px; text-align: center; font-size: 11px; color: var(--text-muted); }
 
-/* Tracking grid on forms */
-.tracking-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+/* Tracking grid on forms (5 fields after removing Respondent Code) */
+.tracking-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
 @media (max-width: 1280px) { .tracking-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 640px) { .tracking-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 420px) { .tracking-grid { grid-template-columns: 1fr; } }
@@ -364,10 +364,15 @@ tbody tr:hover { background: color-mix(in srgb, var(--accent-teal) 5%, transpare
 @media (min-width: 720px) { .th-add-row { grid-template-columns: 220px minmax(0, 1fr) auto; } }
 
 .rec-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; }
-.rec-filters .rec-search { grid-column: span 2 / span 2; }
+.rec-filters .rec-search-wrap { grid-column: span 2 / span 2; position: relative; display: flex; align-items: center; }
+.rec-filters .rec-search { width: 100%; padding-right: 32px; }
+.rec-search-clear { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 24px; height: 24px; border-radius: 9999px; border: 0; background: transparent; color: var(--text-muted); font-size: 16px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.rec-search-clear.hidden { display: none !important; }
+.rec-search-clear:hover { color: var(--text-primary); background: var(--bg-subtle); }
+input[type="search"].rec-search::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; display: none; }
 @media (min-width: 900px) {
   .rec-filters { display: flex; flex-wrap: wrap; align-items: center; width: auto; }
-  .rec-filters .rec-search { width: 220px; }
+  .rec-filters .rec-search-wrap { width: 260px; }
   .rec-filters select { width: 145px; }
 }
 .h-btn-38 { height: 38px; }
@@ -1028,7 +1033,7 @@ tbody tr:hover { background: color-mix(in srgb, var(--accent-teal) 5%, transpare
         </div>
         <div class="text-[var(--text-muted)] num" id="db-footer-counts">শিক্ষার্থী: 0 • শিক্ষক: 0</div>
         <div class="flex flex-wrap items-center gap-1.5"><div id="net-pill" class="net-pill on">অনলাইন</div><button type="button" id="sync-pill" onclick="Sync.syncNow(true)" class="net-pill off" style="border:0;cursor:pointer">সিঙ্ক বন্ধ</button></div>
-        <a id="install-btn" href="downloads/BMEPAP-v6.0.6.apk" download="BMEPAP-v6.0.6.apk" class="btn-primary !py-1.5 !px-2.5 text-[11px] mt-1.5 w-full justify-center" title="Android APK সরাসরি ডাউনলোড করুন (3.4 MB)">
+        <a id="install-btn" href="downloads/BMEPAP-v6.0.7.apk" download="BMEPAP-v6.0.7.apk" class="btn-primary !py-1.5 !px-2.5 text-[11px] mt-1.5 w-full justify-center" title="Android APK সরাসরি ডাউনলোড করুন (3.4 MB)">
           <i data-lucide="download" class="w-3.5 h-3.5 shrink-0"></i>
           <span>ফোনে অ্যাপ ইন্সটল করুন</span>
         </a>
@@ -1219,7 +1224,10 @@ tbody tr:hover { background: color-mix(in srgb, var(--accent-teal) 5%, transpare
                 <p class="text-xs text-[var(--text-secondary)]">রিলোড করলেও আপনার সংরক্ষিত ডাটা সুরক্ষিত থাকবে</p>
               </div>
               <div class="rec-filters">
-                <input id="tbl-search" oninput="searchRecords()" class="field-input rec-search" placeholder="সার্চ (ফরম নং, কোড...)" />
+                <div class="rec-search-wrap">
+                  <input id="tbl-search" type="search" autocomplete="off" oninput="searchRecords()" class="field-input rec-search" placeholder="সার্চ করুন (নাম, সিরিয়াল, জেলা, মোবাইল, যেকোনো তথ্য...)" aria-label="সকল তথ্য থেকে সার্চ করুন" />
+                  <button id="tbl-search-clear" type="button" class="rec-search-clear hidden" onclick="clearTblSearch()" title="সার্চ ক্লিয়ার করুন" aria-label="সার্চ ক্লিয়ার করুন">×</button>
+                </div>
                 <select id="tbl-member" onchange="renderRecordsTable()" class="field-select"></select>
                 <select id="tbl-inst" onchange="renderRecordsTable()" class="field-select"></select>
                 <select id="tbl-sort" onchange="renderRecordsTable()" class="field-select" aria-label="সাজানোর ক্রম"><option value="new">নতুন আগে</option><option value="old">পুরনো আগে</option><option value="form">ফরম নম্বর অনুযায়ী</option><option value="low">কম পূর্ণতা আগে</option></select>
@@ -1263,7 +1271,7 @@ tbody tr:hover { background: color-mix(in srgb, var(--accent-teal) 5%, transpare
             </div>
             <div id="tbl-status-strip" class="flex flex-wrap items-center gap-2"></div>
             <div class="table-scroll">
-              <table class="w-full text-sm text-left min-w-[760px]">
+              <table class="w-full text-sm text-left min-w-[840px]">
                 <thead id="tbl-head" class="text-xs text-[var(--text-secondary)] border-b border-[var(--border)]"></thead>
                 <tbody id="tbl-body" class="divide-y divide-[var(--border)]"></tbody>
               </table>

@@ -11,8 +11,7 @@
   const RUN_TIMEOUT = 180000;
   const CACHE_MAX = 8;
   const ID_FIELDS = [
-    { k: 'formNo', l: 'ফরম নম্বর', t: 'text' }, { k: 'instCode', l: 'প্রতিষ্ঠান কোড', t: 'text' },
-    { k: 'respCode', l: 'উত্তরদাতার কোড', t: 'text' }, { k: 'date', l: 'তারিখ (YYYY-MM-DD)', t: 'text' }
+    { k: 'instCode', l: 'প্রতিষ্ঠান কোড', t: 'text' }, { k: 'date', l: 'তারিখ (YYYY-MM-DD)', t: 'text' }
   ];
   let S = null;   // চলতি স্ক্যান
   let scanCache = new Map();                  // session fingerprint -> { answers, pageCount, model, elapsedMs }
@@ -147,7 +146,7 @@
       return { v: String(n), warn: (f.min !== undefined && n < f.min) || (f.max !== undefined && n > f.max) || (f.min === undefined && n < 0) };
     }
     if (f.k === 'date') return cleanDate(v);
-    if (f.k === 'formNo' || f.k === 'instCode' || f.k === 'respCode') { const c = normCode(v); return c ? { v: c, warn: false } : null; }
+    if (f.k === 'instCode') { const c = normCode(v); return c ? { v: c, warn: false } : null; }
     const s = nfc(v).trim().slice(0, 4000);
     return s ? { v: s, warn: false } : null;
   }
@@ -479,10 +478,12 @@
       const rawVal = r.f.t === 'checkbox' ? els.filter(e => e.checked).map(e => e.value) : els[0].value;
       const c = cleanEx(r.f, rawVal);
       if (!c) return;
+      if (r.f.k === 'formNo' || r.f.k === 'respCode') return; // সিরিয়াল নম্বর অটো-জেনারেটেড এবং উত্তরদাতার কোড বাদ দেওয়া হয়েছে
       draft[r.f.k] = c.v;
       if (r.otherText && r.f.other) draft[r.f.k + '_other'] = r.otherText;
       n++;
     });
+    if (typeof clearHiddenDraftKeys === 'function') clearHiddenDraftKeys(draft);
     setDraftObj(kind, draft);
     // Sync batch metadata if form header fields were populated from scan
     if (!editTarget[kind] && batchState.batchMode) {
