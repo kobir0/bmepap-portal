@@ -391,23 +391,25 @@ tbody tr:hover { background: color-mix(in srgb, var(--accent-teal) 5%, transpare
 .pres-long { display: none; }
 .hdr-icon-btn { padding: 0.44rem !important; min-width: 34px; height: 34px; flex-shrink: 0; }
 .hdr-pill-btn { padding: 0.36rem 0.62rem !important; height: 34px; font-size: 11px !important; line-height: 1.1; white-space: nowrap; flex-shrink: 0; }
-.hdr-demo-btn { padding: 0 0.62rem !important; height: 34px; font-size: 10.5px !important; line-height: 1.1; white-space: nowrap; flex-shrink: 0; border-radius: 0.65rem; font-weight: 700; }
+.hdr-demo-btn { display: inline-flex; align-items: center; gap: 4px; padding: 0 0.62rem !important; height: 34px; font-size: 10.5px !important; line-height: 1.1; white-space: nowrap; flex-shrink: 0; border-radius: 0.65rem; font-weight: 700; }
+.hdr-demo-btn svg, .hdr-demo-btn i { width: 13px; height: 13px; flex-shrink: 0; }
 @media (max-width: 639px) {
   .app-header { padding: 8px 10px; }
-  #user-pill { max-width: 98px; }
+  #user-pill { max-width: 88px; }
   .seg-wrap.hdr-seg { flex: 1 1 auto; min-width: 0; justify-content: stretch; padding: 2px; overflow: hidden; }
-  .seg-wrap.hdr-seg .seg-btn { flex: 1 1 auto; min-width: 0; padding: 0.3rem 0.28rem; font-size: 10.5px; text-align: center; }
-  .hdr-demo-btn { padding: 0 0.48rem !important; height: 32px; font-size: 10px !important; }
-  .hdr-pill-btn { padding: 0.32rem 0.48rem !important; height: 32px; }
+  .seg-wrap.hdr-seg .seg-btn { flex: 1 1 auto; min-width: 0; padding: 0.28rem 0.22rem; font-size: 10px; text-align: center; }
+  .hdr-demo-btn { gap: 3px; padding: 0 0.44rem !important; height: 32px; font-size: 9.5px !important; }
+  .hdr-demo-btn svg, .hdr-demo-btn i { width: 11px; height: 11px; }
+  .hdr-pill-btn { padding: 0.32rem 0.44rem !important; height: 32px; }
 }
 @media (max-width: 520px) {
   .hdr-demo-label { display: inline; }
-  .hdr-demo-btn { padding: 0 0.45rem !important; }
+  .hdr-demo-btn { padding: 0 0.42rem !important; }
 }
 @media (max-width: 360px) {
-  #user-pill { max-width: 82px; }
-  .seg-wrap.hdr-seg .seg-btn { font-size: 10px; padding: 0.28rem 0.18rem; }
-  .hdr-demo-btn { padding: 0 0.4rem !important; font-size: 9.5px !important; }
+  #user-pill { max-width: 78px; }
+  .seg-wrap.hdr-seg .seg-btn { font-size: 9.5px; padding: 0.28rem 0.16rem; }
+  .hdr-demo-btn { padding: 0 0.38rem !important; font-size: 9px !important; }
 }
 @media (min-width: 640px) {
   .pres-short { display: none; }
@@ -1026,7 +1028,7 @@ tbody tr:hover { background: color-mix(in srgb, var(--accent-teal) 5%, transpare
         </div>
         <div class="text-[var(--text-muted)] num" id="db-footer-counts">শিক্ষার্থী: 0 • শিক্ষক: 0</div>
         <div class="flex flex-wrap items-center gap-1.5"><div id="net-pill" class="net-pill on">অনলাইন</div><button type="button" id="sync-pill" onclick="Sync.syncNow(true)" class="net-pill off" style="border:0;cursor:pointer">সিঙ্ক বন্ধ</button></div>
-        <a id="install-btn" href="downloads/BMEPAP-v6.0.2.apk" download="BMEPAP-v6.0.2.apk" class="btn-primary !py-1.5 !px-2.5 text-[11px] mt-1.5 w-full justify-center" title="Android APK সরাসরি ডাউনলোড করুন (3.4 MB)">
+        <a id="install-btn" href="downloads/BMEPAP-v6.0.3.apk" download="BMEPAP-v6.0.3.apk" class="btn-primary !py-1.5 !px-2.5 text-[11px] mt-1.5 w-full justify-center" title="Android APK সরাসরি ডাউনলোড করুন (3.4 MB)">
           <i data-lucide="download" class="w-3.5 h-3.5 shrink-0"></i>
           <span>ফোনে অ্যাপ ইন্সটল করুন</span>
         </a>
@@ -1077,6 +1079,7 @@ tbody tr:hover { background: color-mix(in srgb, var(--accent-teal) 5%, transpare
                 <button class="seg-btn" data-scope="teacher" onclick="setScope('teacher')">শিক্ষক</button>
               </div>
               <button id="demo-toggle-btn" onclick="toggleDemoData()" class="btn-amber hdr-demo-btn" aria-label="ডেমো ডাটা লোড বা মুছুন" title="ডেমো ডাটা লোড করুন">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5 shrink-0"></i>
                 <span id="demo-toggle-text" class="hdr-demo-label">ডেমো ডাটা</span>
               </button>
             </div>

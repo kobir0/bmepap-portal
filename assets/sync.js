@@ -613,7 +613,7 @@ const Sync = (() => {
       ${statsLine ? row(true, statsLine) : ''}
       ${enabled() ? row(true, `অনলাইন: ${esc(formatPresenceSummary(onlineList))}`) : ''}
       ${enabled() ? row(true, `সর্বশেষ সিঙ্ক: ${ago(st.lastOkAt)}`) : ''}</ul>
-      <div class="flex flex-wrap gap-2 pt-2"><button class="btn-primary" onclick="Sync.syncNow(true)">এখনই সিঙ্ক করুন</button><button class="btn-ghost" onclick="Sync.test()">সংযোগ টেস্ট</button><button class="btn-ghost" onclick="Sync.fullResync()">সব নতুন করে নামান</button>${localCount() ? `<button class="btn-amber" onclick="Sync.submitAllLocal()">সব লোকাল ফরম সাবমিট করুন (${localCount()})</button>` : ''}</div>`;
+      <div class="flex flex-wrap gap-2 pt-2"><button class="btn-primary" onclick="Sync.syncNow(true)">এখনই সিঙ্ক করুন</button><button class="btn-ghost" onclick="Sync.test()">সংযোগ টেস্ট</button><button class="btn-ghost" onclick="Sync.fullResync()">সব নতুন করে নামান</button><button class="btn-ghost" onclick="Sync.repairHeaders()">কলাম সিরিয়াল আপডেট</button>${localCount() ? `<button class="btn-amber" onclick="Sync.submitAllLocal()">সব লোকাল ফরম সাবমিট করুন (${localCount()})</button>` : ''}</div>`;
     const list = host.querySelector('.st-list'); if (list) list.scrollTop = oldTop;
   }
 
@@ -651,6 +651,21 @@ const Sync = (() => {
   async function fullResync() {   // forget the cursor and download everything again (local-only changes are kept in the outbox)
     st.cursor = 0; seenFirstPull = false; save(); await syncNow(true);
   }
+  async function repairHeaders() {
+    if (!enabled()) return showToast('প্রথমে Web App URL ও টোকেন সেভ করুন', 'warn');
+    if (!navigator.onLine) return showToast('ইন্টারনেট সংযোগ নেই', 'warn');
+    try {
+      showToast('Google Sheet-এর কলাম সিরিয়াল সাজানো হচ্ছে…');
+      const r = await api({ action: 'repairHeaders', labels: labelMaps() });
+      const s = r.report && r.report.student, t = r.report && r.report.teacher;
+      const msg = `কলাম সিরিয়াল আপডেট সম্পন্ন ✓ (শিক্ষার্থী: ${s && s.rows || 0} সারি / ${s && s.columns || 0} কলাম, শিক্ষক: ${t && t.rows || 0} সারি / ${t && t.columns || 0} কলাম)`;
+      showToast(msg);
+      if (r.version) remoteVersion = String(r.version);
+      renderStatus();
+    } catch (e) {
+      showToast('কলাম আপডেট ব্যর্থ (Apps Script v6.1.0 ডিপ্লয় করুন): ' + ((e && e.message) || e), 'error');
+    }
+  }
   function resetCursor() { st.cursor = 0; save(); }
   function init() {
     load();
@@ -684,7 +699,7 @@ const Sync = (() => {
   }
   return {
     init, put, del, stage, submit, submitAllLocal, dropLocal, isLocal, localCount,
-    status, counts, kick, syncNow, test, configure, pushAll, fullResync, resetCursor,
+    status, counts, kick, syncNow, test, configure, pushAll, fullResync, repairHeaders, resetCursor,
     enabled, pendingCount, renderStatus, showList,
     getPresence: () => { const list = (enabled() ? onlineList : localPresenceSummary()).slice(); return { list, count: list.length, summary: formatPresenceSummary(list), activity: activityLog.slice() }; },
     formatPresenceSummary, togglePresenceMenu, renderPresenceUI, pingPresence, sendLeave, notifyUserSwitch,

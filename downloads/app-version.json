@@ -1,0 +1,10 @@
+{
+  "versionCode": 603,
+  "versionName": "6.0.3",
+  "minSupportedVersionCode": 601,
+  "downloadUrl": "https://bmepap.vercel.app/downloads/BMEPAP-v6.0.3.apk",
+  "fileName": "BMEPAP-v6.0.3.apk",
+  "sizeMB": 3.4,
+  "releaseNotes": "ডেমো ডাটা বাটনে আইকন ফিরিয়ে আনা হয়েছে, সাইডবারে 'ভিজিট ওয়েবসাইট' যুক্ত হয়েছে, PDF অনুযায়ী ফরম সিরিয়াল ও Google Sheet কলাম ম্যাপিং উন্নত করা হয়েছে এবং ইন-অ্যাপ আপডেট নোটিফিকেশন যোগ হয়েছে।",
+  "updatedAt": "2026-12-23"
+}

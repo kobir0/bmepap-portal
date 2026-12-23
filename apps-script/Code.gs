@@ -1,5 +1,5 @@
 /**
- * BMEPAP — Google Sheet real-time sync, presence & scan API (v5.7)
+ * BMEPAP — Google Sheet real-time sync, update, presence & scan API (v6.1.0)
  * ---------------------------------------------------------------------------
  * সেটআপ (একবারই):
  *  1) একটি নতুন Google Sheet খুলুন → Extensions → Apps Script → এই পুরো ফাইল পেস্ট করুন।
@@ -15,12 +15,13 @@
  *  - প্রতিটি পরিবর্তনে একটি সংস্করণ নম্বর (_sv) বাড়ে। ফোন জানতে চায় "N-এর পরে কী বদলেছে?" —
  *    তাই সবার ফোনে সবার ডাটা কয়েক সেকেন্ডে পৌঁছায়।
  *  - ডিলিট হলে "_Tombstones" (লুকানো) শিটে চিহ্ন থাকে, যাতে অন্য ফোন থেকেও মুছে যায়।
- *  - অনলাইন প্রেজেন্স CacheService-এ থাকে (শিটে কোনো চাপ পড়ে না, ~৪৫ সেকেন্ডে অটো-ক্লিন হয়)।
+ *  - অনলাইন প্রেজেন্স CacheService-এ থাকে (শিটে কোনো চাপ পড়ে না, ~৫৫ সেকেন্ডে অটো-ক্লিন হয়)।
+ *  - কলাম সিরিয়াল ঠিক রাখতে পোর্টাল থেকে "কলাম সিরিয়াল আপডেট" অথবা Editor থেকে updateAndRepairSheetColumns() চালান।
  *  - ⚠️ এই দুই শিটে হাতে এডিট/মোছা/কলাম যোগ করবেন না — তা ফোনে ছড়াবে না এবং পরবর্তী সিঙ্কে ওভাররাইট হবে।
  *    বিশ্লেষণ করতে চাইলে নতুন আলাদা শিটে =Students!A1 ধরনের সূত্র দিন বা ফাইলটি কপি করুন।
  *    এডিট/ডিলিট পোর্টাল থেকেই করুন।
  */
-const API_VERSION = '6.0.0';
+const API_VERSION = '6.1.0';
 const TOKEN = 'CHANGE-ME-TO-A-LONG-RANDOM-STRING';
 
 const PAGE = 200;                                  // এক উত্তরে সর্বোচ্চ কয়টি পরিবর্তন যাবে
@@ -51,13 +52,15 @@ function doPost(e) {
     if (body.action === 'ping') return out(ping(body));
     if (body.action === 'presence') return out(handlePresence(body));
     if (body.action === 'sync' || body.action === 'push') return out(sync(body));
+    if (body.action === 'update') return out(handleUpdate(body));
+    if (body.action === 'repairHeaders') return out(repairSheetHeaders(body.labels || null));
     if (body.action === 'scan') return out(scan(body));
     if (body.students || body.teachers) {            // পুরনো v4 পুশ-বাটনের সঙ্গে সামঞ্জস্য
       const ops = [];
       (body.students || []).forEach(r => ops.push({ kind: 'student', op: 'put', id: r.id, rec: r }));
       (body.teachers || []).forEach(r => ops.push({ kind: 'teacher', op: 'put', id: r.id, rec: r }));
-      const res = applyOps(ops, {});
-      return out({ ok: true, students: (body.students || []).length, teachers: (body.teachers || []).length, stats: res.stats });
+      const res = applyOps(ops, body.labels || {});
+      return out({ ok: true, version: API_VERSION, students: (body.students || []).length, teachers: (body.teachers || []).length, stats: res.stats });
     }
     return out({ ok: false, error: 'অজানা action' });
   } catch (err) { return out({ ok: false, error: String(err && err.message || err) }); }
@@ -325,9 +328,10 @@ function applyOps(ops, labels) {
       const pos = {};                                  // id -> শিটের বিদ্যমান সারি নম্বর (2..n+1)
       ids.forEach((id, i) => { pos[id] = i + 2; });
 
-      let cols = getCols(kind);
-      const colLabels = (labels && labels[kind]) || {};
-      if (!cols.length) cols = META_KEYS.concat(Object.keys(colLabels).filter(k => META_KEYS.indexOf(k) < 0));
+      const colLabels = (labels && labels[kind]) || getSavedLabels(kind) || {};
+      if (labels && labels[kind] && Object.keys(labels[kind]).length) saveLabels(kind, labels[kind]);
+      let cols = resolveCanonicalCols(sh, kind, colLabels);
+      const initialExistingCols = Math.max(0, sh.getLastColumn() - (FIRST - 1));
 
       const updates = {};                              // rowNum -> row array (dedupes multiple updates to same row)
       const appends = [];                              // new rows
@@ -399,12 +403,13 @@ function applyOps(ops, labels) {
       const liveAppends = appends.filter(Boolean);
       const width = FIRST - 1 + cols.length;
       const pad = (row) => { while (row.length < width) row.push(''); return row; };
-      const existingCols = Math.max(0, sh.getLastColumn() - (FIRST - 1));
-      if (cols.length > existingCols) {                // শুধু নতুন কলামের হেডার লিখি (পুরনোগুলো অক্ষত)
+      if (cols.length > initialExistingCols) {         // শুধু নতুন কলামের হেডার যোগ করি (পুরোনো কলাম অক্ষত)
         setCols(kind, cols);
-        const hdr = cols.slice(existingCols).map(k => colLabels[k] || k);
-        sh.getRange(1, FIRST + existingCols, 1, hdr.length).setValues([hdr]).setFontWeight('bold');
+        const hdr = cols.slice(initialExistingCols).map(k => colLabels[k] || k);
+        sh.getRange(1, FIRST + initialExistingCols, 1, hdr.length).setValues([hdr]).setFontWeight('bold');
         touched = true;
+      } else {
+        setCols(kind, cols);
       }
       Object.keys(updates).forEach(rKey => {
         const rNum = Number(rKey);
@@ -427,6 +432,116 @@ function applyOps(ops, labels) {
     }
     return { stale: stale, stats: stats };
   } finally { lock.releaseLock(); }
+}
+
+/* --------------------- explicit update & column alignment --------------------- */
+function handleUpdate(body) {
+  const ops = [];
+  if (Array.isArray(body.ops)) {
+    body.ops.forEach(o => ops.push(o));
+  } else if (body.kind && body.id && body.rec) {
+    ops.push({ kind: body.kind, op: 'put', id: body.id, rec: body.rec });
+  }
+  if (!ops.length) return { ok: false, error: 'আপডেটের জন্য কোনো ডাটা পাওয়া যায়নি' };
+  const res = applyOps(ops, body.labels || {});
+  const ver = getVer();
+  return {
+    ok: true,
+    version: API_VERSION,
+    ver: ver,
+    cursor: ver,
+    updated: res.stats.updated || 0,
+    written: res.stats.written || 0,
+    stats: res.stats,
+    conflicts: (res.stale || []).length,
+    stale: res.stale || []
+  };
+}
+
+function resolveCanonicalCols(sh, kind, colLabels) {
+  let cols = getCols(kind);
+  const existingCount = Math.max(0, sh.getLastColumn() - (FIRST - 1));
+  if (!cols.length && existingCount > 0) {
+    // Properties হারিয়ে গেলে শিটের আসল Row 1 হেডার পড়ে key ম্যাচ করি (ভুল কলামে লেখা আটকাতে)
+    const rev = {};
+    Object.keys(colLabels || {}).forEach(k => { rev[String(colLabels[k]).trim()] = k; });
+    const rawHdr = sh.getRange(1, FIRST, 1, existingCount).getValues()[0];
+    cols = rawHdr.map(h => {
+      const s = String(h || '').trim();
+      return rev[s] || s;
+    });
+    setCols(kind, cols);
+  }
+  if (!cols.length) {
+    cols = META_KEYS.concat(Object.keys(colLabels || {}).filter(k => META_KEYS.indexOf(k) < 0));
+  } else {
+    // কোনো নতুন কলাম লেবেলে যোগ হলে ডান পাশে যোগ করি (বিদ্যমান অবস্থান বদলাই না)
+    Object.keys(colLabels || {}).forEach(k => {
+      if (cols.indexOf(k) < 0) cols.push(k);
+    });
+  }
+  return cols;
+}
+
+// _json (সত্যিকারের মূল উৎস) থেকে সব সারি পড়ে প্রশ্নপত্রের সঠিক সিরিয়াল অনুযায়ী হেডার ও ডাটা সাজায় (কোনো ডাটা হারায় না)
+function repairSheetHeaders(incomingLabels) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  const report = {};
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    ['student', 'teacher'].forEach(kind => {
+      const labels = (incomingLabels && incomingLabels[kind]) || getSavedLabels(kind);
+      if (!labels || !Object.keys(labels).length) {
+        report[kind] = { ok: false, reason: 'লেবেল ম্যাপ নেই — পোর্টাল থেকে একবার সিঙ্ক করুন' };
+        return;
+      }
+      if (incomingLabels && incomingLabels[kind]) saveLabels(kind, incomingLabels[kind]);
+
+      const sh = getSheet(ss, kind);
+      const lastRow = sh.getLastRow();
+      const canonical = META_KEYS.concat(Object.keys(labels).filter(k => META_KEYS.indexOf(k) < 0));
+      const recs = [];
+      if (lastRow >= 2) {
+        const metaRows = sh.getRange(2, 1, lastRow - 1, 4).getValues();
+        metaRows.forEach(r => {
+          let rec = {};
+          try { rec = JSON.parse(String(r[3] || '{}')); } catch (e) { rec = {}; }
+          Object.keys(rec).forEach(k => {
+            if (canonical.indexOf(k) < 0 && k !== 'id' && k !== 'type' && k !== 'isDemo' && k !== '_upd') canonical.push(k);
+          });
+          recs.push({ fixed: [r[0], r[1], r[2], r[3]], rec: rec });
+        });
+      }
+
+      const oldLastCol = sh.getLastColumn();
+      const width = FIRST - 1 + canonical.length;
+      const hdrRow = FIXED.concat(canonical.map(k => labels[k] || k));
+      if (oldLastCol > width) {
+        sh.getRange(1, width + 1, Math.max(1, lastRow), oldLastCol - width).clearContent();
+      }
+      sh.getRange(1, 1, 1, width).setValues([hdrRow]).setFontWeight('bold');
+      sh.setFrozenRows(1);
+      sh.hideColumns(1, 4);
+      if (recs.length) {
+        const outRows = recs.map(item => item.fixed.concat(canonical.map(k => cell(item.rec[k]))));
+        sh.getRange(2, 1, outRows.length, width).setValues(outRows);
+      }
+      setCols(kind, canonical);
+      report[kind] = { ok: true, rows: recs.length, columns: canonical.length };
+    });
+    SpreadsheetApp.flush();
+    return { ok: true, version: API_VERSION, report: report };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// Apps Script Editor থেকে সরাসরি ১-ক্লিকে চালানো যাবে: সব কলাম ও ডাটা প্রশ্নপত্রের সঠিক সিরিয়ালে সাজাবে
+function updateAndRepairSheetColumns() {
+  const res = repairSheetHeaders(null);
+  Logger.log(JSON.stringify(res, null, 2));
+  return res;
 }
 
 function readRow(sh, kind, r) {
@@ -471,13 +586,19 @@ function getCols(kind) {
   try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('cols_' + kind) || '[]'); } catch (e) { return []; }
 }
 function setCols(kind, cols) { PropertiesService.getScriptProperties().setProperty('cols_' + kind, JSON.stringify(cols)); }
+function getSavedLabels(kind) {
+  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('labels_' + kind) || '{}'); } catch (e) { return {}; }
+}
+function saveLabels(kind, map) {
+  try { PropertiesService.getScriptProperties().setProperty('labels_' + kind, JSON.stringify(map)); } catch (e) {}
+}
 
 /* -------- জরুরি: শুধু অ্যাপ-স্ক্রিপ্ট এডিটর থেকে হাতে চালান (সব ডাটা মুছে ফেলে!) -------- */
 function DANGER_resetEverything() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   [SHEETS.student, SHEETS.teacher, TOMB].forEach(n => { const s = ss.getSheetByName(n); if (s) ss.deleteSheet(s); });
   PropertiesService.getScriptProperties().deleteAllProperties();
-  CacheService.getScriptCache().removeAll(['ver', PRESENCE_KEY]);
+  CacheService.getScriptCache().removeAll(['ver', PRESENCE_KEY, PRESENCE_EVT_KEY]);
 }
 
 // ---------- ছবি / PDF স্ক্যান (Gemini) ----------
