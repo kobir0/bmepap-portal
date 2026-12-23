@@ -4,13 +4,13 @@
 
 **অফলাইন-সক্ষম গবেষণা ডাটা সংগ্রহ, রিয়েল-টাইম Google Sheets সিঙ্ক, AI স্ক্যান AutoFill ও পূর্ণাঙ্গ পরিসংখ্যান বিশ্লেষণ প্ল্যাটফর্ম**
 
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-bmepap.vercel.app-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://bmepap.vercel.app)
-[![Android APK](https://img.shields.io/badge/Android%20APK-v6.0.3%20(3.4%20MB)-0D9488?style=for-the-badge&logo=android&logoColor=white)](https://bmepap.vercel.app/downloads/BMEPAP-v6.0.3.apk)
-[![Version](https://img.shields.io/badge/Web%20Version-6.0.5-14B8A6?style=for-the-badge)](./docs/Change_Log.md)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-bmepap.netlify.app-00C7B7?style=for-the-badge&logo=netlify&logoColor=white)](https://bmepap.netlify.app)
+[![Android APK](https://img.shields.io/badge/Android%20APK-v6.0.4%20(3.4%20MB)-0D9488?style=for-the-badge&logo=android&logoColor=white)](https://bmepap.netlify.app/downloads/BMEPAP-v6.0.4.apk)
+[![Version](https://img.shields.io/badge/Web%20Version-6.0.6-14B8A6?style=for-the-badge)](./docs/Change_Log.md)
 [![PWA](https://img.shields.io/badge/PWA-Offline%20First-0D9488?style=for-the-badge&logo=pwa&logoColor=white)](./manifest.webmanifest)
 [![Google Sheets](https://img.shields.io/badge/Sync-Google%20Sheets%20%2B%20Apps%20Script-F59E0B?style=for-the-badge&logo=googlesheets&logoColor=white)](./apps-script/Code.gs)
 
-**[🌐 লাইভ অ্যাপ (Vercel)](https://bmepap.vercel.app)** · **[📱 Android APK ডাউনলোড](https://bmepap.vercel.app/downloads/BMEPAP-v6.0.3.apk)** · **[📘 User Guide (PDF)](./docs/User_Guide.pdf)** · **[⚙️ Installation Guide (PDF)](./docs/Installation_Guide.pdf)** · **[🎬 Video Tutorial (MP4)](./docs/Video_Tutorial.mp4)**
+**[🌐 লাইভ অ্যাপ (Netlify)](https://bmepap.netlify.app)** · **[📱 Android APK ডাউনলোড](https://bmepap.netlify.app/downloads/BMEPAP-v6.0.4.apk)** · **[📘 User Guide (PDF)](./docs/User_Guide.pdf)** · **[⚙️ Installation Guide (PDF)](./docs/Installation_Guide.pdf)** · **[🎬 Video Tutorial (MP4)](./docs/Video_Tutorial.mp4)**
 
 </div>
 
@@ -20,7 +20,7 @@
 
 **BMEPAP (Dakhil Madrasa Research Portal)** হলো বাংলাদেশের দাখিল মাদ্রাসা গবেষণা জরিপের জন্য নির্মিত একটি **জিরো-বিল্ড, অফলাইন-ফার্স্ট Progressive Web App (PWA)** এবং **নেটিভ Android অ্যাপ (`.apk`)**। মাঠ পর্যায়ে ৬ জন টিম সদস্য ও **Supervisor** মোবাইল, ট্যাবলেট বা ল্যাপটপ থেকে **শিক্ষার্থী (১০৮টি ফিল্ড / ১৩৪ কলাম)** ও **শিক্ষক (১৪১টি ফিল্ড / ১৭৩ কলাম)** ফরম পূরণ, পর্যবেক্ষণ ও বিশ্লেষণ করেন।
 
-- **কোনো সার্ভার বা বিল্ড ধাপ নেই** — স্ট্যাটিক ফাইলগুলো **Vercel** বা **Netlify**-তে সরাসরি লাইভ হয় (`vercel.json`, `netlify.toml` ও `_headers` যুক্ত)।
+- **কোনো সার্ভার বা বিল্ড ধাপ নেই** — স্ট্যাটিক ফাইলগুলো **Netlify**-তে সরাসরি লাইভ হয় (`netlify.toml` ও `_headers` যুক্ত)।
 - **ইন্টারনেট না থাকলেও কাজ থামে না** — ডাটা `IndexedDB` + `localStorage`-এ নিরাপদভাবে জমা থাকে এবং নেট ফিরলে স্বয়ংক্রিয়ভাবে Google Sheets-এর **`Students`** ও **`Teachers`** ট্যাবে সিঙ্ক হয়।
 - **Android অ্যাপ (`.apk`):** ১০০% অফলাইন বান্ডল, ক্যামেরা/গ্যালারি/PDF চুজার ও সরাসরি `Downloads/BMEPAP/` ফোল্ডারে Excel/CSV/JSON এক্সপোর্ট ও শেয়ার সাপোর্ট।
 
@@ -47,7 +47,7 @@
 
 ## 🚀 দ্রুত ব্যবহার গাইড (৩ মিনিটে ডেমো ও প্রেজেন্টেশন)
 
-1. **লাইভ লিংক খুলুন:** [https://bmepap.vercel.app](https://bmepap.vercel.app) *(অথবা বাম সাইডবার থেকে **`ফোনে অ্যাপ ইন্সটল করুন`** চেপে সরাসরি [Android APK](https://bmepap.vercel.app/downloads/BMEPAP-v6.0.3.apk) ডাউনলোড করুন)*
+1. **লাইভ লিংক খুলুন:** [https://bmepap.netlify.app](https://bmepap.netlify.app) *(অথবা বাম সাইডবার থেকে **`ফোনে অ্যাপ ইন্সটল করুন`** চেপে সরাসরি [Android APK](https://bmepap.netlify.app/downloads/BMEPAP-v6.0.4.apk) ডাউনলোড করুন)*
 2. **প্রবেশ করুন:** ২.৫ সেকেন্ডের স্বাগতম বার্তা শেষে **`Get Started →`** বাটনে ক্লিক করুন।
 3. **ব্যবহারকারী নির্বাচন করুন:** প্রথম ভিজিটে পপআপ থেকে নির্বাচন করুন —
    - ডিফল্ট: `তথ্য সংগ্রহকারী`
@@ -116,10 +116,9 @@ bmepap-portal/
    - Google Sheet → **Extensions → Apps Script**-এ `Code.gs` পেস্ট করুন এবং শক্তিশালী `TOKEN` বসান।
    - **Project Settings → Script Properties**-এ `GEMINI_API_KEY` দিন (`GEMINI_MODEL` খালি রাখুন)।
    - **Deploy → Manage deployments → ✏️ → Version: New version → Deploy** করুন।
-2. **Vercel / Netlify হোস্টিং:**
-   - **Vercel (প্রধান):** এই রিপোজিটরিটি Vercel-এ ইম্পোর্ট করুন — [`vercel.json`](./vercel.json) নিজেই `outputDirectory: "."`, বিল্ড স্কিপ ও APK হেডার কনফিগার করে ([`https://bmepap.vercel.app`](https://bmepap.vercel.app))।
-   - **Netlify (বিকল্প):** ফোল্ডার বা রিপোজিটরিটি Netlify-তে কানেক্ট / ড্র্যাগ-ড্রপ করুন (`publish directory: .`, কোনো build command লাগবে না; [`netlify.toml`](./netlify.toml) ও [`_headers`](./_headers) যুক্ত)।
-   - **Android APK (ডাইরেক্ট ডাউনলোড):** সাইটের বাম সাইডবারে **`ফোনে অ্যাপ ইন্সটল করুন`** বাটনটি সরাসরি [`downloads/BMEPAP-v6.0.3.apk`](./downloads/BMEPAP-v6.0.3.apk) (`3.4 MB`) ডাউনলোড করে।
+2. **Netlify হোস্টিং:**
+   - এই রিপোজিটরি বা ফোল্ডারটি Netlify-তে কানেক্ট / ড্র্যাগ-ড্রপ করুন (`publish directory: .`, কোনো build command লাগবে না; [`netlify.toml`](./netlify.toml) ও [`_headers`](./_headers) যুক্ত — লাইভ: [`https://bmepap.netlify.app`](https://bmepap.netlify.app))।
+   - **Android APK (ডাইরেক্ট ডাউনলোড):** সাইটের বাম সাইডবারে **`ফোনে অ্যাপ ইন্সটল করুন`** বাটনটি সরাসরি [`downloads/BMEPAP-v6.0.4.apk`](./downloads/BMEPAP-v6.0.4.apk) (`3.4 MB`) ডাউনলোড করে।
 3. **পোর্টাল সংযোগ:**
    - পোর্টালের **সিঙ্ক ও ব্যাকআপ** পেজে `/exec` URL ও একই `TOKEN` বসিয়ে **URL সেভ ও সিঙ্ক চালু → সংযোগ টেস্ট** (`v6.0.0`) চাপুন।
    - ডাটা দেখতে Google Sheet-এর নিচের **`Students`** ও **`Teachers`** ট্যাবে ক্লিক করুন *(ডিফল্ট `Sheet1` খালি থাকে)*।

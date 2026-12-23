@@ -1,5 +1,5 @@
 /* BMEPAP service worker: app shell precache + runtime cache. Bump VERSION on every deploy. */
-const VERSION = 'bmepap-v6.0.5';
+const VERSION = 'bmepap-v6.0.6';
 const SHELL = ['./', 'index.html', 'assets/bd-geo.js', 'assets/app.js', 'assets/sync.js', 'assets/scan.js', 'assets/icons.js', 'assets/tailwind.css', 'assets/fonts.css',
   'assets/vendor/chart.umd.js', 'assets/fonts/hind-siliguri-bengali-400-normal.woff2', 'assets/fonts/hind-siliguri-bengali-600-normal.woff2',
   'assets/fonts/hind-siliguri-bengali-700-normal.woff2', 'assets/fonts/hind-siliguri-latin-400-normal.woff2', 'assets/fonts/hind-siliguri-latin-600-normal.woff2',

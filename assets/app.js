@@ -3164,11 +3164,11 @@
       if (window.AndroidBridge && typeof window.AndroidBridge.isNativeApp === 'function' && window.AndroidBridge.isNativeApp()) {
         const ib = document.getElementById('install-btn');
         if (ib) {
-          ib.href = 'https://bmepap.vercel.app';
+          ib.href = 'https://bmepap.netlify.app';
           ib.removeAttribute('download');
           ib.setAttribute('target', '_blank');
           ib.setAttribute('rel', 'noopener');
-          ib.setAttribute('title', 'ওয়েবসাইট ভিজিট করুন (bmepap.vercel.app)');
+          ib.setAttribute('title', 'ওয়েবসাইট ভিজিট করুন (bmepap.netlify.app)');
           ib.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg><span>ভিজিট ওয়েবসাইট</span>';
         }
       }
@@ -3176,8 +3176,8 @@
     async function installApp() {
       if (deferredInstall) { deferredInstall.prompt(); await deferredInstall.userChoice; deferredInstall = null; return; }
       const a = document.createElement('a');
-      a.href = 'downloads/BMEPAP-v6.0.3.apk';
-      a.download = 'BMEPAP-v6.0.3.apk';
+      a.href = 'downloads/BMEPAP-v6.0.4.apk';
+      a.download = 'BMEPAP-v6.0.4.apk';
       a.click();
     }
     window.showAppUpdateBanner = function (info) {
