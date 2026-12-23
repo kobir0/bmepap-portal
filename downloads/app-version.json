@@ -1,10 +1,10 @@
 {
-  "versionCode": 604,
-  "versionName": "6.0.4",
+  "versionCode": 605,
+  "versionName": "6.0.5",
   "minSupportedVersionCode": 601,
-  "downloadUrl": "https://bmepap.netlify.app/downloads/BMEPAP-v6.0.4.apk",
-  "fileName": "BMEPAP-v6.0.4.apk",
+  "downloadUrl": "https://bmepap.netlify.app/downloads/BMEPAP-v6.0.5.apk",
+  "fileName": "BMEPAP-v6.0.5.apk",
   "sizeMB": 3.4,
-  "releaseNotes": "Netlify (bmepap.netlify.app) ও GitHub fallback যুক্ত করা হয়েছে যাতে বাংলাদেশের মোবাইল ডাটায় কোনো টাইম-আউট না হয়।",
+  "releaseNotes": "শিক্ষার্থী প্রশ্ন ৮৬ ও ৬৯ এবং শিক্ষক প্রশ্ন ঘ-৫ ও পেশাগত ডিগ্রিতে একাধিক অপশন নির্বাচন (multi-select) চালু করা হয়েছে।",
   "updatedAt": "2026-12-23"
 }
