@@ -2,6 +2,7 @@ import type { SurveyRecord, SyncConfig } from '../types';
 import { parseNum, TEAM, THEMATIC_BUCKETS, toBnNum } from '../data/constants';
 import { BOARD_COMPARISON_2025_2026, DAKHIL_TREND_DATA } from '../data/bmebStats';
 import { callSheetsApi } from './sheetsApi';
+import { buildSliceSummary, isClearlyOffTopic, normalizeQuery, runCompositionalQuery } from './queryEngine';
 
 export interface AIChartSpec {
   title: string;
@@ -233,6 +234,7 @@ export function buildLiveContextSnapshot(records: SurveyRecord[]): string {
     `Teacher MPO: ${mpoYes}/${teachers.length} | Trained: ${trained}/${teachers.length}`,
     `Divisions: ${byDiv || 'N/A'} | Top districts: ${byDist || 'N/A'}`,
     `Operators: ${ops}`,
+    buildSliceSummary(records),
     `Verified National Dakhil Results: ${boardTrend}`,
   ].join('\n');
 }
@@ -388,15 +390,83 @@ function buildVisualForIntent(
 
 export function askLocalAI(question: string, records: SurveyRecord[], history: ChatTurn[] = []): AIInsightResponse {
   const t0 = performance.now();
+  const norm = normalizeQuery(question);
   const students = records.filter((r) => r.type === 'student');
   const teachers = records.filter((r) => r.type === 'teacher');
 
+  if (!norm) {
+    return {
+      engine: 'local-semantic',
+      elapsedMs: Math.round(performance.now() - t0),
+      outOfScope: true,
+      answer: 'কিছু একটা প্রশ্ন লেখো — আমি BMEPAP লাইভ ডাটা ও গবেষণা নিয়ে সাথে সাথে উত্তর দেব!',
+      highlights: [],
+      suggestions: QUICK_AI_PROMPTS.slice(0, 3),
+    };
+  }
+
+  // Greeting / Thanks
+  if (/^(hi|hello|hey|salam|assalam|হাই|হ্যালো|সালাম|আসসালাম|কেমন আছো|কি অবস্থা)\b/i.test(norm) && norm.length < 40) {
+    return {
+      engine: 'local-semantic',
+      elapsedMs: Math.round(performance.now() - t0),
+      answer: `আসসালামু আলাইকুম! কেমন আছো? আমি BMEPAP AI — আমাদের লাইভ ডাটাবেজে এখন **${toBnNum(records.length)}টি ফরম** আছে (শিক্ষার্থী ${toBnNum(students.length)}, শিক্ষক ${toBnNum(teachers.length)})। বলো, কোন শ্রেণি, বিভাগ, বিষয় বা রিপোর্ট নিয়ে কথা বলব?`,
+      highlights: [],
+      suggestions: ['৯ম শ্রেণির শিক্ষার্থী কতজন?', '৯ম শ্রেণির ফেল কত?', 'কোন জেলায় সবচেয়ে বেশি ফরম?'],
+    };
+  }
+  if (/^(thanks|thank you|tnx|ধন্যবাদ|থ্যাংকস|শাবাশ|ভালো|nice|good|ok|ওকে|ঠিক আছে)\b/i.test(norm) && norm.length < 35) {
+    return {
+      engine: 'local-semantic',
+      elapsedMs: Math.round(performance.now() - t0),
+      answer: 'স্বাগতম! আরও কোনো শ্রেণিভিত্তিক পরিসংখ্যান, বোর্ড তুলনা বা রিপোর্ট দরকার হলে নির্দ্বিধায় জিজ্ঞেস করো।',
+      highlights: [],
+      suggestions: QUICK_AI_PROMPTS.slice(0, 3),
+    };
+  }
+
+  // Strict hard negative scope guard
+  if (isClearlyOffTopic(norm)) {
+    return {
+      engine: 'local-semantic',
+      elapsedMs: Math.round(performance.now() - t0),
+      outOfScope: true,
+      thoughtSummary: 'প্রশ্নটি BMEPAP গবেষণা ও এর ফিচারের বাইরের হওয়ায় ভদ্রভাবে স্কোপ জানিয়ে দিলাম।',
+      answer:
+        'দুঃখিত, আমি শুধুমাত্র **BMEPAP** গবেষণা প্রজেক্টের ভেতরেই সীমাবদ্ধ — তাই এর বাইরের বিষয়ে উত্তর দিতে পারি না।\n\nতুমি আমাকে যেকোনো শ্রেণি/বিভাগ/জেলা/অপারেটর অনুযায়ী শিক্ষার্থী ও শিক্ষক ডাটা, পাস-ফেল ও GPA, ২৪৯টি প্রশ্ন ফিল্ড, মাদ্রাসা বনাম অন্যান্য বোর্ডের ফলাফল, সিঙ্ক বা এক্সপোর্ট নিয়ে যেকোনো প্রশ্ন করতে পারো!',
+      highlights: [],
+      suggestions: ['৯ম শ্রেণির শিক্ষার্থী কতজন?', 'মাদ্রাসা বোর্ড বনাম অন্যান্য বোর্ডের তুলনা', 'কোন জেলায় সবচেয়ে বেশি ফরম?'],
+    };
+  }
+
+  // High-level non-slice intents that deserve dedicated rich reports
+  const wantsBoardCompare = /(মাদ্রাসা|দাখিল|অন্যান্য|সব|১১)?\s*বোর্ড.*(তুলনা|বনাম|ফলাফল|পাস|ফেল)|\bboard\s*compar|\bdakhil\s*vs\b|২০২[২-৬].*বোর্ড|202[2-6].*board/.test(norm);
+  const wantsCombinedTeacherInfra = /(সন্তুষ্টি.*mpo|mpo.*সন্তুষ্টি|mpo.*ল্যাব|সন্তুষ্টি.*ল্যাব|প্রশিক্ষণ.*ল্যাব)/.test(norm);
+  const wantsFullOverview = /সারসংক্ষেপ|ঝুঁকি\s*দেখাও|\boverview\b|\bsummary\b/.test(norm) && !/শ্রেণি|জেলা|বিভাগ|মেয়ে|ছেলে|বিজ্ঞান|মানবিক|ব্যবসায়|গণিত|ইংরেজি|আরবি|কবির|আলামিন|জাহিদ|মিঠুন|নূর|মায়শা/.test(norm);
+  const wantsThematic = /থিমেটিক|\bthematic\b|লিখিত\s*মতামত|মতামত\s*বিশ্লেষণ/.test(norm);
+
+  if (!wantsBoardCompare && !wantsCombinedTeacherInfra && !wantsFullOverview && !wantsThematic) {
+    // Primary compositional slot-filling engine (10,000+ combinations x 249 schema fields!)
+    const compResult = runCompositionalQuery(question, records, history);
+    if (compResult) return compResult;
+  }
+
   const cls = classifyIntent(question);
-  let resolvedIntent = cls.intent;
+  let resolvedIntent: IntentId | 'out_of_scope' = wantsBoardCompare
+    ? 'board_compare'
+    : wantsCombinedTeacherInfra
+      ? 'teacher_infra'
+      : wantsFullOverview
+        ? 'overview'
+        : wantsThematic
+          ? 'thematic'
+          : cls.intent;
 
   // Multi-turn follow-up resolution
   if (resolvedIntent === 'followup') {
     const lastUser = [...history].reverse().find((h) => h.role === 'user')?.text || '';
+    const prevComp = runCompositionalQuery(lastUser, records, []);
+    if (prevComp) return { ...prevComp, thoughtSummary: `পূর্ববর্তী প্রশ্নের ধারাবাহিকতায় ("${lastUser}") বিস্তারিত হিসাব করেছি:\n${prevComp.thoughtSummary || ''}` };
     const prev = classifyIntent(lastUser);
     resolvedIntent = prev.intent !== 'out_of_scope' && prev.intent !== 'followup' ? prev.intent : 'overview';
   }
@@ -408,29 +478,9 @@ export function askLocalAI(question: string, records: SurveyRecord[], history: C
       outOfScope: true,
       thoughtSummary: 'প্রশ্নটি BMEPAP গবেষণা ও এর ফিচারের বাইরের হওয়ায় ভদ্রভাবে স্কোপ জানিয়ে দিলাম।',
       answer:
-        'দুঃখিত, আমি শুধুমাত্র **BMEPAP** গবেষণা প্রজেক্টের ভেতরেই সীমাবদ্ধ — তাই এর বাইরের বিষয়ে উত্তর দিতে পারি না।\n\nতুমি আমাকে শিক্ষার্থী/শিক্ষক ডাটা, পাস-ফেল ও GPA, বিভাগ/জেলা তুলনা, মাদ্রাসা বনাম অন্যান্য বোর্ডের ফলাফল, অপারেটর অগ্রগতি, সিঙ্ক বা এক্সপোর্ট নিয়ে যেকোনো কিছু জিজ্ঞেস করতে পারো!',
+        'দুঃখিত, আমি শুধুমাত্র **BMEPAP** গবেষণা প্রজেক্টের ভেতরেই সীমাবদ্ধ — তাই এর বাইরের বিষয়ে উত্তর দিতে পারি না।\n\nতুমি আমাকে শিক্ষার্থী/শিক্ষক ডাটা (যেমন: *"৯ম শ্রেণির শিক্ষার্থী কতজন?"*, *"১০ম শ্রেণির বিজ্ঞান বিভাগের মেয়েদের গড় GPA কত?"*), পাস-ফেল, জেলা/বিভাগ তুলনা, মাদ্রাসা বনাম অন্যান্য বোর্ডের ফলাফল, সিঙ্ক বা এক্সপোর্ট নিয়ে জিজ্ঞেস করতে পারো!',
       highlights: [],
-      suggestions: QUICK_AI_PROMPTS.slice(0, 3),
-    };
-  }
-
-  if (resolvedIntent === 'greeting') {
-    return {
-      engine: 'local-semantic',
-      elapsedMs: Math.round(performance.now() - t0),
-      answer: `আসসালামু আলাইকুম! কেমন আছো? আমি BMEPAP AI — আমাদের লাইভ ডাটাবেজে এখন **${toBnNum(records.length)}টি ফরম** আছে (শিক্ষার্থী ${toBnNum(students.length)}, শিক্ষক ${toBnNum(teachers.length)})। বলো, আজ কোন ডাটা বা রিপোর্ট নিয়ে কথা বলব?`,
-      highlights: [],
-      suggestions: QUICK_AI_PROMPTS.slice(0, 3),
-    };
-  }
-
-  if (resolvedIntent === 'thanks') {
-    return {
-      engine: 'local-semantic',
-      elapsedMs: Math.round(performance.now() - t0),
-      answer: 'স্বাগতম! আরও কোনো পরিসংখ্যান, বোর্ড তুলনা বা রিপোর্ট দরকার হলে নির্দ্বিধায় জিজ্ঞেস করো।',
-      highlights: [],
-      suggestions: QUICK_AI_PROMPTS.slice(0, 3),
+      suggestions: ['৯ম শ্রেণির শিক্ষার্থী কতজন?', '৯ম শ্রেণির ফেল কত?', 'মাদ্রাসা বোর্ড বনাম অন্যান্য বোর্ডের তুলনা'],
     };
   }
 
@@ -461,38 +511,38 @@ export function askLocalAI(question: string, records: SurveyRecord[], history: C
     board_compare: {
       thought: '২০২২–২০২৬ সালের প্রকাশিত শিক্ষা বোর্ড রেজাল্টের সাথে মাদ্রাসা (দাখিল) বোর্ডের তুলনা করেছি।',
       answer: `প্রকাশিত জাতীয় ফলাফল অনুযায়ী ২০২২ সালে দাখিল পাসের হার ছিল **৮২.২২%**, যা ২০২৬ সালে কমে **৫৫.৪৯%**-এ নেমে এসেছে (**−২৬.৭৩ পয়েন্ট** পতন, ২৩ বছরের সর্বনিম্ন)।\n\n২০২৬ সালে ১১টি বোর্ডের গড় ছিল **৬২.২৫%**, কারিগরি **৫৮.২০%** এবং ঢাকা বোর্ড **৭১.৬৩%**। উদ্বেগের বিষয় হলো **২২৬টি মাদ্রাসায় একজনও পাস করেনি**।`,
-      suggestions: ['আমাদের লাইভ জরিপে পাস ও ফেলের হার কত?', 'শিক্ষার্থীদের সবচেয়ে কঠিন বিষয়গুলো কী?', 'শিক্ষক সন্তুষ্টি, MPO ও ল্যাব সংকট'],
+      suggestions: ['আমাদের লাইভ জরিপে পাস ও ফেলের হার কত?', 'কোন শ্রেণিতে ফেল সবচেয়ে বেশি?', 'শিক্ষার্থীদের সবচেয়ে কঠিন বিষয়গুলো কী?'],
     },
     pass_fail: {
       thought: `লাইভ ${toBnNum(students.length)} জন শিক্ষার্থীর ফলাফল ফিল্ড বিশ্লেষণ করেছি।`,
       answer: passTotal
         ? `আমাদের লাইভ জরিপে **${toBnNum(passTotal)} জন** শিক্ষার্থীর ফলাফল পাওয়া গেছে — পাসের হার **${toBnNum(passPct)}%** (পাস ${toBnNum(pass)}, ফেল ${toBnNum(fail)}) এবং গড় GPA **${toBnNum(avgGpa(students).toFixed(2))}**।`
         : 'এখনো কোনো শিক্ষার্থীর পাস/ফেল ফলাফল জমা পড়েনি।',
-      suggestions: ['মাদ্রাসা বোর্ড বনাম অন্যান্য বোর্ডের তুলনা', 'শিক্ষার্থীদের সবচেয়ে কঠিন বিষয়গুলো কী?', 'কোন জেলা ও বিভাগে বেশি ফরম জমা হয়েছে?'],
+      suggestions: ['৯ম শ্রেণির ফেল কত?', 'কোন শ্রেণিতে ফেল সবচেয়ে বেশি?', 'মাদ্রাসা বোর্ড বনাম অন্যান্য বোর্ডের তুলনা'],
     },
     location: {
       thought: 'বিভাগ ও জেলা অনুযায়ী লাইভ রেকর্ডের বণ্টন হিসাব করেছি।',
       answer: distTop
         ? `মোট **${toBnNum(records.length)}টি** রেকর্ডের মধ্যে সবচেয়ে বেশি তথ্য এসেছে **${distTop.name}** জেলা (${toBnNum(distTop.value)}টি) ও **${divTop?.name || '—'}** বিভাগ (${toBnNum(divTop?.value || 0)}টি) থেকে।`
         : 'এখনো জেলা/বিভাগভিত্তিক ডাটা জমা পড়েনি।',
-      suggestions: ['আমাদের লাইভ ডাটার সারসংক্ষেপ ও ঝুঁকি দেখাও', 'মাদ্রাসা বোর্ড বনাম অন্যান্য বোর্ডের তুলনা', 'কোন অপারেটর কতটি ফরম সংগ্রহ করেছেন?'],
+      suggestions: ['কোন বিভাগে কতটি ফরম?', 'আমাদের লাইভ ডাটার সারসংক্ষেপ ও ঝুঁকি দেখাও', 'মাদ্রাসা বোর্ড বনাম অন্যান্য বোর্ডের তুলনা'],
     },
     subjects: {
       thought: 'শিক্ষার্থীর কঠিন বিষয় ও শিক্ষকের দুর্বলতা/সংকট ফিল্ডগুলো মিলিয়ে দেখেছি।',
       answer: sHardTop
         ? `শিক্ষার্থীদের কাছে সবচেয়ে কঠিন বিষয় হলো **${sHardTop.name}** (${toBnNum(sHardTop.value)} জন)। নিচে শিক্ষক ও শিক্ষার্থীর মতামতের সরাসরি তুলনা দেওয়া হলো।`
         : 'এখনো বিষয়ভিত্তিক কোনো উত্তর জমা পড়েনি।',
-      suggestions: ['শিক্ষক সন্তুষ্টি, MPO ও ল্যাব সংকট', 'পাস ও ফেলের হার কত?', 'মাদ্রাসা বোর্ড বনাম অন্যান্য বোর্ডের তুলনা'],
+      suggestions: ['গণিতে ফেল কয়জন?', 'ইংরেজিতে শিক্ষক সংকট কতজন?', 'শিক্ষক সন্তুষ্টি, MPO ও ল্যাব সংকট'],
     },
     teacher_infra: {
       thought: 'শিক্ষক MPO, প্রশিক্ষণ ও বিজ্ঞানাগার সুবিধার লাইভ সংখ্যা যাচাই করেছি।',
       answer: `আমাদের লাইভ ডাটায় **${toBnNum(teachers.length)} জন** শিক্ষকের মধ্যে **${toBnNum(mpoYes)} জন** MPO-ভুক্ত এবং **${toBnNum(trained)} জন** প্রশিক্ষণপ্রাপ্ত। শিক্ষার্থীর মধ্যে **${toBnNum(labNo)} জন** বিজ্ঞানাগার না থাকা বা অকার্যকর হওয়ার কথা জানিয়েছে।`,
-      suggestions: ['শিক্ষার্থীদের সবচেয়ে কঠিন বিষয়গুলো কী?', 'থিমেটিক মতামত বিশ্লেষণ দেখাও', 'মাদ্রাসা বোর্ড বনাম অন্যান্য বোর্ডের তুলনা'],
+      suggestions: ['MPO ভুক্ত শিক্ষক কতজন?', 'বিজ্ঞানাগার না থাকা শিক্ষার্থীর পাসের হার কত?', 'শিক্ষার্থীদের সবচেয়ে কঠিন বিষয়গুলো কী?'],
     },
     operators: {
       thought: '৬ জন অপারেটরের শিক্ষার্থী ও শিক্ষক ফরম সংখ্যা গণনা করে টার্গেট ৮০০-এর সাথে মিলিয়েছি।',
       answer: `মোট লক্ষ্যমাত্রা **৮০০**-এর বিপরীতে এখন পর্যন্ত **${toBnNum(records.length)}টি** ফরম (**${toBnNum(((records.length / 800) * 100).toFixed(1))}%**) সংগৃহীত হয়েছে। নিচে অপারেটরভিত্তিক তুলনা ও টেবিল দেওয়া হলো।`,
-      suggestions: ['আমাদের লাইভ ডাটার সারসংক্ষেপ ও ঝুঁকি দেখাও', 'কোন জেলা ও বিভাগে বেশি ফরম জমা হয়েছে?', 'সিঙ্ক ও এক্সপোর্ট কীভাবে করব?'],
+      suggestions: ['কবিরের কয়টি ফরম আছে?', 'আলামিনের শিক্ষক ফরম কয়টি?', 'আমাদের লাইভ ডাটার সারসংক্ষেপ ও ঝুঁকি দেখাও'],
     },
     thematic: {
       thought: 'সব লিখিত মতামত ও পরামর্শ স্ক্যান করে থিম অনুযায়ী গণনা করেছি।',
@@ -502,12 +552,12 @@ export function askLocalAI(question: string, records: SurveyRecord[], history: C
     mobile_ai_guide: {
       thought: 'মোবাইল ব্যবহার, গাইড বই নির্ভরতা ও AI ব্যবহারের হার বিশ্লেষণ করেছি।',
       answer: `জরিপে **${toBnNum(guideDep)} জন** শিক্ষার্থী গাইড/নোট বইয়ের ওপর নির্ভরশীল এবং গড় GPA **${toBnNum(avgGpa(students).toFixed(2))}**। AI ব্যবহারের হার ও উপস্থিতির সাথে GPA সম্পর্ক দেখতে ড্যাশবোর্ডে বিস্তারিত চার্ট রয়েছে।`,
-      suggestions: ['পাস ও ফেলের হার কত?', 'শিক্ষার্থীদের সবচেয়ে কঠিন বিষয়গুলো কী?', 'মাদ্রাসা বোর্ড বনাম অন্যান্য বোর্ডের তুলনা'],
+      suggestions: ['গাইড বই নির্ভর শিক্ষার্থীদের গড় GPA কত?', '৯ম শ্রেণির শিক্ষার্থী কতজন?', 'মাদ্রাসা বোর্ড বনাম অন্যান্য বোর্ডের তুলনা'],
     },
     overview: {
       thought: `মোট ${toBnNum(records.length)}টি লাইভ রেকর্ড স্ক্যান করে ফলাফল, ঝুঁকি ও অবকাঠামোর সারসংক্ষেপ তৈরি করেছি।`,
       answer: `এখন ডাটাবেজে মোট **${toBnNum(records.length)}টি** ফরম আছে (শিক্ষার্থী **${toBnNum(students.length)}**, শিক্ষক **${toBnNum(teachers.length)}**)।\n\n• **গড় GPA:** ${toBnNum(avgGpa(students).toFixed(2))}${passTotal ? ` | **পাসের হার:** ${toBnNum(passPct)}%` : ''}\n• **মূল ঝুঁকি:** গাইড বই নির্ভর **${toBnNum(guideDep)} জন**, বিজ্ঞানাগার সংকট **${toBnNum(labNo)} জন**${sHardTop ? `, শীর্ষ কঠিন বিষয় **${sHardTop.name}**` : ''}।\n• **শিক্ষক অবস্থা:** MPO-ভুক্ত **${toBnNum(mpoYes)}/${toBnNum(teachers.length)}**।`,
-      suggestions: ['মাদ্রাসা বোর্ড বনাম অন্যান্য বোর্ডের তুলনা', 'কোন জেলা ও বিভাগে বেশি ফরম জমা হয়েছে?', 'শিক্ষার্থীদের সবচেয়ে কঠিন বিষয়গুলো কী?'],
+      suggestions: ['৯ম শ্রেণির ফেল কত?', 'কোন শ্রেণিতে ফেল সবচেয়ে বেশি?', 'মাদ্রাসা বোর্ড বনাম অন্যান্য বোর্ডের তুলনা'],
     },
   };
 
@@ -526,9 +576,9 @@ export function askLocalAI(question: string, records: SurveyRecord[], history: C
 
 /**
  * Primary fast hybrid conversational engine:
- * 1) Calls Gemini backend (`Code.gs v6.4.0`, action:'chat') for real human-like Bangla/Banglish/English understanding
- * 2) Enforces strict BMEPAP project scope on BOTH backend and local semantic engine
- * 3) Attaches live Recharts charts & tables computed straight from real IndexedDB records
+ * 1) Computes exact live filtered numbers & charts via compositional queryEngine (zero hallucinations!)
+ * 2) Calls Gemini backend (`Code.gs v6.4.0`, action:'chat') with those exact verified numbers for natural human-like conversation
+ * 3) Enforces strict BMEPAP project scope on BOTH backend and local semantic engine
  */
 export async function askHybridAI(params: {
   question: string;
@@ -539,23 +589,23 @@ export async function askHybridAI(params: {
   signal?: AbortSignal;
 }): Promise<AIInsightResponse> {
   const { question, records, history, syncConfig, deepThink, signal } = params;
-  const cls = classifyIntent(question);
-  const visual =
-    cls.intent !== 'out_of_scope' && cls.intent !== 'greeting' && cls.intent !== 'thanks' && cls.intent !== 'followup'
-      ? buildVisualForIntent(cls.intent, records)
-      : { highlights: [] };
+  const local = askLocalAI(question, records, history);
 
   const hasEndpoint = Boolean(syncConfig.gsheetUrl && syncConfig.gsheetToken);
   if (hasEndpoint && navigator.onLine) {
     try {
       const t0 = performance.now();
+      const verifiedLine = local.outOfScope
+        ? ''
+        : `\n[EXACT COMPUTED ANSWER FOR THIS QUERY — DO NOT CONTRADICT THESE NUMBERS]:\n${local.answer.replace(/\*\*/g, '')}${local.thoughtSummary ? `\n(${local.thoughtSummary})` : ''}`;
+
       const res = await callSheetsApi(
         syncConfig,
         {
           action: 'chat',
           message: question,
           deepThink,
-          contextSummary: buildLiveContextSnapshot(records),
+          contextSummary: buildLiveContextSnapshot(records) + verifiedLine,
           history: history.slice(-12),
         },
         deepThink ? 55000 : 30000,
@@ -567,18 +617,17 @@ export async function askHybridAI(params: {
           engine: 'gemini-live',
           model: res.model || 'gemini',
           elapsedMs: res.elapsedMs || Math.round(performance.now() - t0),
-          thoughtSummary: res.thoughtSummary || undefined,
+          thoughtSummary: res.thoughtSummary || local.thoughtSummary || undefined,
           outOfScope: !inScope,
           answer: res.reply,
-          highlights: inScope ? visual.highlights : [],
-          chart: inScope ? visual.chart : undefined,
-          table: inScope ? visual.table : undefined,
-          suggestions: res.suggestions?.length ? res.suggestions : QUICK_AI_PROMPTS.slice(0, 3),
+          highlights: inScope ? local.highlights : [],
+          chart: inScope ? local.chart : undefined,
+          table: inScope ? local.table : undefined,
+          suggestions: res.suggestions?.length ? res.suggestions : local.suggestions,
         };
       }
     } catch (err) {
       if (signal?.aborted) throw err;
-      const local = askLocalAI(question, records, history);
       return {
         ...local,
         fallbackNote:
@@ -589,6 +638,7 @@ export async function askHybridAI(params: {
     }
   }
 
-  await new Promise((r) => setTimeout(r, deepThink ? 550 : 280));
-  return askLocalAI(question, records, history);
+  await new Promise((r) => setTimeout(r, deepThink ? 420 : 220));
+  return local;
 }
+

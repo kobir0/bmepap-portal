@@ -195,17 +195,7 @@ export function AIStudioPage() {
 
   return (
     <LayoutShell title="BMEPAP AI" subtitle="প্রজেক্ট-সীমাবদ্ধ Gemini-স্টাইল গবেষণা সহকারী">
-      <div
-        style={{
-          display: 'flex',
-          flexDirection: 'column',
-          height: 'calc(100vh - 178px)',
-          minHeight: 500,
-          maxWidth: 820,
-          margin: '0 auto',
-          width: '100%',
-        }}
-      >
+      <div className="ai-studio-shell">
         {/* Minimal Gemini-Style Sub-Header */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 4px 10px' }}>
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
@@ -225,7 +215,7 @@ export function AIStudioPage() {
         </div>
 
         {/* Clean Canvas Stream */}
-        <div style={{ flex: 1, overflowY: 'auto', padding: '8px 4px 20px', display: 'flex', flexDirection: 'column' }}>
+        <div className="ai-chat-scroll" style={{ flex: 1, overflowY: 'auto', padding: '8px 4px 20px', display: 'flex', flexDirection: 'column' }}>
           {isEmpty ? (
             <motion.div
               initial={{ opacity: 0, y: 14 }}
@@ -435,7 +425,7 @@ export function AIStudioPage() {
                                       <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" />
                                       <XAxis dataKey="name" tick={{ fill: 'var(--text-muted)', fontSize: 10 }} interval={0} angle={-16} textAnchor="end" />
                                       <YAxis tick={{ fill: 'var(--text-muted)', fontSize: 10 }} />
-                                      <Tooltip contentStyle={TOOLTIP_STYLE} />
+                                      <Tooltip contentStyle={TOOLTIP_STYLE} cursor={{ fill: 'rgba(45, 212, 191, 0.10)' }} />
                                       {m.report.chart.keys.length > 1 && <Legend wrapperStyle={{ fontSize: 11 }} />}
                                       {m.report.chart.keys.map((s) => (
                                         <Bar key={s.key} dataKey={s.key} name={s.label} fill={s.color} radius={[5, 5, 0, 0]} />
@@ -548,7 +538,7 @@ export function AIStudioPage() {
             }}
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="BMEPAP নিয়ে যেকোনো কিছু জিজ্ঞেস করো…"
+            placeholder="যেকোনো প্রশ্ন লিখুন…"
             disabled={thinking}
           />
           <button
