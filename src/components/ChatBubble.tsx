@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Bot, Maximize2, MessageSquareText, Send, Sparkles, X } from 'lucide-react';
+import { Bot, Loader2, Maximize2, MessageSquareText, Send, Sparkles, X } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
-import { askLocalAI, QUICK_AI_PROMPTS, type AIInsightResponse } from '../services/aiEngine';
+import { askHybridAI, QUICK_AI_PROMPTS, type AIInsightResponse, type ChatTurn } from '../services/aiEngine';
 import { haptics } from '../services/haptics';
 
 interface MiniMsg {
@@ -17,15 +17,17 @@ export function ChatBubble() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const records = useAppStore((s) => s.records);
+  const syncConfig = useAppStore((s) => s.syncConfig);
   const role = useAppStore((s) => s.session?.role);
 
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
+  const [thinking, setThinking] = useState(false);
   const [messages, setMessages] = useState<MiniMsg[]>(() => [
     {
       id: 'init',
       role: 'bot',
-      text: 'আসসালামু আলাইকুম! BMEPAP ডাটা, বোর্ড তুলনা বা রিপোর্ট নিয়ে কিছু জানতে প্রশ্ন করুন।',
+      text: 'আসসালামু আলাইকুম! BMEPAP ডাটা, AI Engineering, Neural Network বা যেকোনো বিষয়ে কথা বলো।',
       report: {
         answer: '',
         highlights: [],
@@ -37,24 +39,35 @@ export function ChatBubble() {
 
   useEffect(() => {
     if (open) endRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, open]);
+  }, [messages, thinking, open]);
 
-  // Hide on full chatbot page or for visitor role
   if (pathname === '/app/ai-studio' || !role || role === 'visitor') return null;
 
-  const send = (q: string) => {
+  const send = async (q: string) => {
     const clean = q.trim();
-    if (!clean) return;
+    if (!clean || thinking) return;
     haptics.tap();
-    const report = askLocalAI(clean, records);
-    setMessages((prev) => [
-      ...prev,
-      { id: `u_${Date.now()}`, role: 'user', text: clean },
-      { id: `b_${Date.now() + 1}`, role: 'bot', text: report.answer, report },
-    ]);
+    const history: ChatTurn[] = messages
+      .filter((m) => m.id !== 'init')
+      .slice(-8)
+      .map((m) => ({ role: m.role === 'user' ? 'user' : 'model', text: m.text }));
+
+    setMessages((prev) => [...prev, { id: `u_${Date.now()}`, role: 'user', text: clean }]);
     setInput('');
-    if (report.outOfScope) haptics.warning();
-    else haptics.success();
+    setThinking(true);
+    try {
+      const report = await askHybridAI({
+        question: clean,
+        records,
+        history,
+        syncConfig,
+        deepThink: false,
+      });
+      setMessages((prev) => [...prev, { id: `b_${Date.now()}`, role: 'bot', text: report.answer, report }]);
+      haptics.success();
+    } finally {
+      setThinking(false);
+    }
   };
 
   const onSubmit = (e: FormEvent) => {
@@ -73,7 +86,6 @@ export function ChatBubble() {
             transition={{ type: 'spring', stiffness: 360, damping: 28 }}
             className="surface floating-chat-panel"
           >
-            {/* Header */}
             <div
               style={{
                 padding: '11px 14px',
@@ -91,7 +103,7 @@ export function ChatBubble() {
                 </span>
                 <div>
                   <div className="xs" style={{ fontWeight: 700 }}>Ask BMEPAP AI</div>
-                  <div style={{ fontSize: '0.66rem', color: 'var(--text-muted)' }}>Research Assistant</div>
+                  <div style={{ fontSize: '0.66rem', color: 'var(--text-muted)' }}>Gemini Hybrid · Live Data</div>
                 </div>
               </div>
               <div style={{ display: 'flex', gap: 6 }}>
@@ -109,39 +121,33 @@ export function ChatBubble() {
                 >
                   <Maximize2 size={13} />
                 </button>
-                <button
-                  type="button"
-                  className="btn-icon"
-                  style={{ width: 30, height: 30 }}
-                  aria-label="চ্যাট বন্ধ করুন"
-                  onClick={() => setOpen(false)}
-                >
+                <button type="button" className="btn-icon" style={{ width: 30, height: 30 }} aria-label="চ্যাট বন্ধ করুন" onClick={() => setOpen(false)}>
                   <X size={14} />
                 </button>
               </div>
             </div>
 
-            {/* Messages */}
             <div style={{ flex: 1, overflowY: 'auto', padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
               {messages.map((m) => (
                 <div key={m.id} style={{ display: 'flex', flexDirection: 'column', alignItems: m.role === 'user' ? 'flex-end' : 'flex-start', gap: 6 }}>
                   <div
                     style={{
-                      maxWidth: '90%',
+                      maxWidth: '92%',
                       padding: '8px 11px',
                       borderRadius: m.role === 'user' ? '12px 12px 3px 12px' : '3px 12px 12px 12px',
                       fontSize: '0.8rem',
-                      lineHeight: 1.55,
+                      lineHeight: 1.58,
+                      whiteSpace: 'pre-line',
                       background: m.role === 'user' ? 'var(--act-bg)' : 'var(--surface-2)',
                       color: m.role === 'user' ? '#FFFFFF' : 'var(--text)',
                       border: m.role === 'user' ? '0' : '1px solid var(--border)',
                     }}
                   >
-                    {m.text}
+                    {m.text.replace(/\*\*/g, '')}
                     {m.role === 'bot' && m.report && m.report.highlights.length > 0 && (
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 8 }}>
                         {m.report.highlights.slice(0, 3).map((h) => (
-                          <span key={h.label} className="badge badge-accent" style={{ fontSize: '0.68rem' }}>
+                          <span key={h.label} className="badge badge-accent" style={{ fontSize: '0.67rem' }}>
                             {h.label}: {h.value}
                           </span>
                         ))}
@@ -150,14 +156,8 @@ export function ChatBubble() {
                   </div>
                   {m.role === 'bot' && m.report && m.report.suggestions.length > 0 && (
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
-                      {m.report.suggestions.slice(0, 3).map((sg) => (
-                        <button
-                          key={sg}
-                          type="button"
-                          className="choice-pill"
-                          style={{ padding: '4px 8px', fontSize: '0.68rem' }}
-                          onClick={() => send(sg)}
-                        >
+                      {m.report.suggestions.slice(0, 2).map((sg) => (
+                        <button key={sg} type="button" className="choice-pill" style={{ padding: '4px 8px', fontSize: '0.67rem' }} onClick={() => send(sg)}>
                           <Sparkles size={10} style={{ color: 'var(--accent)' }} /> {sg}
                         </button>
                       ))}
@@ -165,19 +165,17 @@ export function ChatBubble() {
                   )}
                 </div>
               ))}
+              {thinking && (
+                <div className="xs muted" style={{ display: 'flex', alignItems: 'center', gap: 6, paddingLeft: 4 }}>
+                  <Loader2 size={12} className="spin" /> চিন্তা করছি…
+                </div>
+              )}
               <div ref={endRef} />
             </div>
 
-            {/* Input */}
             <form onSubmit={onSubmit} style={{ padding: 10, borderTop: '1px solid var(--border)', display: 'flex', gap: 6, background: 'var(--surface-solid)' }}>
-              <input
-                className="input"
-                style={{ padding: '7px 10px', fontSize: '0.8rem' }}
-                placeholder="প্রশ্ন লিখুন…"
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-              />
-              <button type="submit" className="btn btn-primary btn-sm" aria-label="পাঠান" disabled={!input.trim()}>
+              <input className="input" style={{ padding: '7px 10px', fontSize: '0.8rem' }} placeholder="যেকোনো প্রশ্ন লিখুন…" value={input} onChange={(e) => setInput(e.target.value)} disabled={thinking} />
+              <button type="submit" className="btn btn-primary btn-sm" aria-label="পাঠান" disabled={thinking || !input.trim()}>
                 <Send size={13} />
               </button>
             </form>

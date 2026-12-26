@@ -55,7 +55,7 @@ A modern, offline-first research data collection and analytics platform built wi
 
 The backend script file is located at:
 
-**`apps-script/Code.gs`** *(version `6.2.0`)*
+**`apps-script/Code.gs`** *(version `6.3.0`)*
 
 1. Open [script.google.com](https://script.google.com) and link a project to your Google Sheet.
 2. Replace the default code with the contents of **`apps-script/Code.gs`**.
@@ -63,8 +63,8 @@ The backend script file is located at:
    ```js
    const TOKEN = 'YOUR-LONG-RANDOM-SECRET-TOKEN';
    ```
-4. Under **Project Settings → Script Properties**, optionally add (for AI PDF/image AutoFill scanning):
-   - `GEMINI_API_KEY` *(required only for AI PDF/image AutoFill)*
+4. Under **Project Settings → Script Properties**, optionally add:
+   - `GEMINI_API_KEY` *(powers both AI PDF/image AutoFill scanning and live Gemini AI conversational chat)*
    - `GEMINI_MODEL` *(optional model override)*
 5. Click **Deploy → New deployment → Web app**:
    - Execute as: **Me**

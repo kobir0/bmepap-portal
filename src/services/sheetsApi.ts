@@ -23,6 +23,9 @@ export interface SheetsResponse {
   pageCount?: number;
   model?: string;
   elapsedMs?: number;
+  reply?: string;
+  thoughtSummary?: string;
+  suggestions?: string[];
   error?: string;
 }
 

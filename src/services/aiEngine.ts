@@ -1,6 +1,7 @@
-import type { SurveyRecord } from '../types';
-import { parseNum, TEAM, THEMATIC_BUCKETS, toBnNum } from '../data/constants';
+import type { SurveyRecord, SyncConfig } from '../types';
+import { parseNum, TEAM, toBnNum } from '../data/constants';
 import { BOARD_COMPARISON_2025_2026, DAKHIL_TREND_DATA } from '../data/bmebStats';
+import { callSheetsApi } from './sheetsApi';
 
 export interface AIChartSpec {
   title: string;
@@ -13,40 +14,32 @@ export interface AITableSpec {
   rows: string[][];
 }
 
+export interface ChatTurn {
+  role: 'user' | 'model';
+  text: string;
+}
+
 export interface AIInsightResponse {
   answer: string;
+  thoughtSummary?: string;
   highlights: Array<{ label: string; value: string }>;
   chart?: AIChartSpec;
   table?: AITableSpec;
   suggestions: string[];
-  outOfScope?: boolean;
+  engine?: 'gemini-live' | 'local-hybrid';
+  model?: string;
+  elapsedMs?: number;
+  fallbackNote?: string;
 }
 
 export const QUICK_AI_PROMPTS = [
-  'বর্তমান গবেষণার সম্পূর্ণ সারসংক্ষেপ দেখাও',
-  'মাদ্রাসা বোর্ড বনাম অন্যান্য বোর্ডের তুলনা দেখাও',
-  'পাস ও ফেলের হার ও জেলাভিত্তিক অবস্থা কী?',
-  'শিক্ষার্থীদের সবচেয়ে কঠিন বিষয়গুলো কী কী?',
-  'শিক্ষক সন্তুষ্টি, MPO ও ল্যাব সংকট বিশ্লেষণ করো',
-  'কোন অপারেটর কতটি ফরম সংগ্রহ করেছেন?',
+  'আমাদের রিয়েল-টাইম ডাটা গভীরভাবে বিশ্লেষণ করে কী কী ঝুঁকি দেখছো?',
+  'মাদ্রাসা বোর্ড বনাম অন্যান্য বোর্ডের ২০২২–২০২৬ তুলনা ও কারণ কী?',
+  'Neural Network ও Transformer কীভাবে কাজ করে সহজ করে বুঝাও',
+  'এই ডাটা দিয়ে Dropout / Fail Prediction মডেল কীভাবে বানাব?',
+  'শিক্ষার্থীদের সবচেয়ে কঠিন বিষয় ও শিক্ষক সংকটের সম্পর্ক দেখাও',
+  'AI Engineering-এ RAG এবং Fine-tuning এর পার্থক্য কী?',
 ];
-
-const OUT_OF_SCOPE_REPLY: AIInsightResponse = {
-  answer:
-    'দুঃখিত, আমি শুধুমাত্র BMEPAP (বাংলাদেশ দাখিল মাদ্রাসা শিক্ষা গবেষণা) প্রজেক্টের মধ্যেই সীমাবদ্ধ। এই প্রজেক্টের ডাটা, শিক্ষার্থী-শিক্ষক জরিপ, বিভাগ/জেলা/লোকেশন তুলনা, মাদ্রাসা বনাম অন্যান্য শিক্ষা বোর্ডের ফলাফল বা রিপোর্ট সংক্রান্ত যেকোনো প্রশ্ন করুন — আমি চার্ট ও বিশ্লেষণসহ উত্তর দেব।',
-  highlights: [
-    { label: 'সহায়তার ক্ষেত্র', value: 'BMEPAP জরিপ' },
-    { label: 'বোর্ড তুলনা', value: '২০২২–২০২৬' },
-    { label: 'ফিল্ড স্কোপ', value: '২৪৯টি ফিল্ড' },
-  ],
-  suggestions: [
-    'মাদ্রাসা বোর্ড বনাম অন্যান্য বোর্ডের তুলনা দেখাও',
-    'পাস ও ফেলের হার কত?',
-    'কোন জেলায় সবচেয়ে বেশি ফরম জমা হয়েছে?',
-    'BMEPAP প্রজেক্ট সম্পর্কে বিস্তারিত বলো',
-  ],
-  outOfScope: true,
-};
 
 function countBy(arr: SurveyRecord[], key: string): Array<{ name: string; value: number }> {
   const map = new Map<string, number>();
@@ -70,82 +63,65 @@ function avgGpa(arr: SurveyRecord[]): number {
   return gs.length ? Number((gs.reduce((a, b) => a + b, 0) / gs.length).toFixed(2)) : 0;
 }
 
-const OBVIOUS_OFF_TOPIC =
-  /রান্না|রেসিপি|বিরিয়ানি|ভাত|ক্রিকেট|ফুটবল|খেলা|মেসি|রোনালদো|সিনেমা|মুভি|গান|মিউজিক|আবহাওয়া|বৃষ্টি হবে|weather|recipe|cook|cricket|football|movie|song|music|bitcoin|crypto|stock|শেয়ার বাজার|জোক|কৌতুক|joke|গল্প|love|প্রেম|রাজনীতি|নির্বাচন|politics|code in python|write a poem|কবিতা/i;
+/**
+ * Compact live statistical snapshot sent to Gemini (no PII, pure real-time aggregates)
+ */
+export function buildLiveContextSnapshot(records: SurveyRecord[]): string {
+  const students = records.filter((r) => r.type === 'student');
+  const teachers = records.filter((r) => r.type === 'teacher');
+  const pass = students.filter((r) => r.s_q6_status === 'পাস').length;
+  const fail = students.filter((r) => r.s_q6_status === 'ফেল').length;
+  const passTotal = pass + fail;
+  const gpas = students.map((r) => parseNum(r.s_q6_gpa)).filter((n) => Number.isFinite(n) && n >= 0 && n <= 5);
+  const meanGpa = gpas.length ? (gpas.reduce((a, b) => a + b, 0) / gpas.length).toFixed(2) : 'N/A';
 
-const IN_SCOPE_HINTS =
-  /bmepap|মাদ্রাসা|দাখিল|বোর্ড|board|ssc|technical|কারিগরি|ঢাকা|রাজশাহী|যশোর|কুমিল্লা|বরিশাল|চট্টগ্রাম|সিলেট|দিনাজপুর|ময়মনসিংহ|বিভাগ|জেলা|এলাকা|লোকেশন|শহর|গ্রাম|চর|হাওর|district|division|location|area|শিক্ষার্থী|শিক্ষক|student|teacher|ফরম|form|ডাটা|তথ্য|রেকর্ড|data|record|সারসংক্ষেপ|রিপোর্ট|summary|report|overview|পাস|ফেল|pass|fail|gpa|জিপিএ|ফলাফল|result|বিষয়|কঠিন|দুর্বল|সংকট|subject|weak|math|গণিত|ইংরেজি|english|আরবি|ai|এআই|মোবাইল|phone|mobile|গাইড|guide|নোট|note|উপস্থিতি|attendance|আয়|income|অভিভাবক|বাবা|মা|শিক্ষা|parent|ল্যাব|lab|কম্পিউটার|লাইব্রেরি|বিজ্ঞানাগার|অবকাঠামো|infrastructure|mpo|এমপিও|প্রশিক্ষণ|training|সন্তুষ্টি|satisfaction|বেতন|salary|অপারেটর|মেম্বার|টিম|team|operator|alamin|kobir|jahid|mithun|nur jahan|maiesha|টার্গেট|লক্ষ্য|target|সিরিয়াল|serial|সিঙ্ক|sync|এক্সপোর্ট|export|excel|csv|json|থিমেটিক|মতামত|পরামর্শ|theme|feedback|প্রজেক্ট|project|গবেষণা|research|পদ্ধতি|methodology|উদ্দেশ্য|objective|হেল্প|help|কীভাবে|how/i;
+  const sHard = countBy(students, 's_q23').slice(0, 6).map((x) => `${x.name}:${x.value}`).join(', ');
+  const tWeak = countBy(teachers, 't_gh1').slice(0, 6).map((x) => `${x.name}:${x.value}`).join(', ');
+  const tShort = countBy(teachers, 't_g10').slice(0, 6).map((x) => `${x.name}:${x.value}`).join(', ');
+  const byDiv = countBy(records, 'division').map((x) => `${x.name}:${x.value}`).join(', ');
+  const byDist = countBy(records, 'district').slice(0, 8).map((x) => `${x.name}:${x.value}`).join(', ');
+  const aiUse = countBy(students, 's_q74').map((x) => `${x.name}:${x.value}`).join(', ');
+  const guideDep = students.filter((r) => r.s_q18 === 'খুব বেশি' || r.s_q18 === 'মোটামুটি').length;
+  const mpoYes = teachers.filter((r) => r.t_g1 === 'হ্যাঁ').length;
+  const trained = teachers.filter((r) => r.t_g13 === 'হ্যাঁ').length;
+  const labNo = students.filter((r) => r.s_q60_sci === 'না' || r.s_q60_sci === 'এই সুবিধা নেই').length;
+  const highAtt = students.filter((r) => r.s_q19 === '৯০% বা তার বেশি').length;
+  const ops = TEAM.map((m) => `${m}(S:${students.filter((r) => r.collectorMember === m).length},T:${teachers.filter((r) => r.collectorMember === m).length})`).join(', ');
+  const boardTrend = DAKHIL_TREND_DATA.map((d) => `${d.year}: Madrasah=${d.madrasah}%, 11-Board=${d.allBoards}%, Tech=${d.technical}%, GPA5=${d.madrasahGpa5}`).join(' | ');
 
-export function askLocalAI(question: string, records: SurveyRecord[]): AIInsightResponse {
-  const raw = question.trim();
-  const q = raw.toLowerCase();
+  return [
+    `Total records: ${records.length} (Students: ${students.length}, Teachers: ${teachers.length}, Target: 800)`,
+    `Demo rows included: ${records.filter((r) => r.isDemo).length}, Real rows: ${records.filter((r) => !r.isDemo).length}`,
+    `Student GPA mean: ${meanGpa} (n=${gpas.length}) | Pass: ${pass}, Fail: ${fail}${passTotal ? ` (Pass rate: ${((pass / passTotal) * 100).toFixed(1)}%)` : ''}`,
+    `Attendance >=90%: ${highAtt}/${students.length} | Guidebook dependent: ${guideDep}/${students.length} | No/broken science lab: ${labNo}/${students.length}`,
+    `Student AI usage: ${aiUse || 'N/A'}`,
+    `Top hard subjects (students): ${sHard || 'N/A'}`,
+    `Top weakness subjects (teachers): ${tWeak || 'N/A'} | Teacher shortage subjects: ${tShort || 'N/A'}`,
+    `Teacher MPO-listed: ${mpoYes}/${teachers.length} | Trained teachers: ${trained}/${teachers.length}`,
+    `Divisions: ${byDiv || 'N/A'} | Top districts: ${byDist || 'N/A'}`,
+    `Operator progress: ${ops}`,
+    `Verified National Dakhil Benchmarks: ${boardTrend}`,
+  ].join('\n');
+}
 
+/**
+ * Computes optional matching chart/table visual attachments from live DB based on question topic
+ */
+function buildVisualAttachment(
+  question: string,
+  records: SurveyRecord[]
+): Pick<AIInsightResponse, 'highlights' | 'chart' | 'table'> {
+  const q = question.toLowerCase();
   const students = records.filter((r) => r.type === 'student');
   const teachers = records.filter((r) => r.type === 'teacher');
 
-  // Greeting
-  if (/^(hi|hello|hey|salam|assalam|হাই|হ্যালো|সালাম|আসসালাম|কেমন আছো|কি অবস্থা)\b/i.test(q) && q.length < 36) {
-    return {
-      answer: `আসসালামু আলাইকুম! আমি BMEPAP Research Assistant। বর্তমানে আপনার ডাটাবেজে মোট ${toBnNum(records.length)}টি ফরম আছে (শিক্ষার্থী ${toBnNum(students.length)}, শিক্ষক ${toBnNum(teachers.length)})। ফলাফল, জেলা/বিভাগ, মাদ্রাসা বনাম অন্যান্য বোর্ডের তুলনা বা প্রজেক্টের যেকোনো বিশ্লেষণ জানতে প্রশ্ন করুন।`,
-      highlights: [
-        { label: 'মোট ফরম', value: toBnNum(records.length) },
-        { label: 'শিক্ষার্থী', value: toBnNum(students.length) },
-        { label: 'শিক্ষক', value: toBnNum(teachers.length) },
-      ],
-      suggestions: [
-        'বর্তমান গবেষণার সম্পূর্ণ সারসংক্ষেপ দেখাও',
-        'মাদ্রাসা বোর্ড বনাম অন্যান্য বোর্ডের তুলনা দেখাও',
-        'পাস ও ফেলের হার কত?',
-        'কোন জেলায় সবচেয়ে বেশি ফরম জমা হয়েছে?',
-      ],
-    };
-  }
-
-  // Strict Project-Scope Guardrail
-  if (!raw || OBVIOUS_OFF_TOPIC.test(q) || !IN_SCOPE_HINTS.test(q)) {
-    return OUT_OF_SCOPE_REPLY;
-  }
-
-  // 1. Project info / guide / methodology
-  if (/প্রজেক্ট|project|গবেষণা সম্পর্কে|পদ্ধতি|methodology|উদ্দেশ্য|objective|bmepap কি|কীভাবে কাজ|help|হেল্প/.test(q)) {
-    return {
-      answer:
-        'BMEPAP (Bangladesh Madrasah Education Board Poor Academic Performance Research) হলো দাখিল মাদ্রাসার শিক্ষার্থীদের ফলাফল অবনতির কারণ নির্ণয়ের একটি জাতীয় গবেষণা পোর্টাল। এতে ৮ বিভাগ ও ৬৪ জেলার লক্ষ্যমাত্রা ৮০০ ফরম, শিক্ষার্থীর ১০৮টি ফিল্ড (৯২ প্রশ্ন), শিক্ষকের ১৪১টি ফিল্ড, ৬ জন অপারেটরের আলাদা সিরিয়াল রেঞ্জ (S/T 1000–6999), ৫০টি বার চার্ট, ক্রস-ট্যাব, থিমেটিক কোডিং, Google Sheets অটো-সিঙ্ক ও Excel/CSV/JSON এক্সপোর্ট যুক্ত আছে।',
-      highlights: [
-        { label: 'মোট প্রশ্ন ফিল্ড', value: '২৪৯টি' },
-        { label: 'ডিফল্ট টার্গেট', value: '৮০০ ফরম' },
-        { label: 'ডিফল্ট বার চার্ট', value: '৫০টি' },
-      ],
-      table: {
-        headers: ['অপারেটর', 'S-সিরিয়াল রেঞ্জ', 'T-সিরিয়াল রেঞ্জ'],
-        rows: [
-          ['Alamin', 'S-1000–S-1999', 'T-1000–T-1999'],
-          ['Kobir', 'S-2000–S-2999', 'T-2000–T-2999'],
-          ['Jahid', 'S-3000–S-3999', 'T-3000–T-3999'],
-          ['Mithun', 'S-4000–S-4999', 'T-4000–T-4999'],
-          ['Nur Jahan', 'S-5000–S-5999', 'T-5000–T-5999'],
-          ['Maiesha', 'S-6000–S-6999', 'T-6000–T-6999'],
-        ],
-      },
-      suggestions: [
-        'মাদ্রাসা বোর্ড বনাম অন্যান্য বোর্ডের তুলনা দেখাও',
-        'বর্তমান গবেষণার সম্পূর্ণ সারসংক্ষেপ দেখাও',
-        'কোন অপারেটর কতটি ফরম সংগ্রহ করেছেন?',
-        'থিমেটিক মতামত বিশ্লেষণ দেখাও',
-      ],
-    };
-  }
-
-  // 2. Madrasah Board vs Other Boards (2022–2026 verified stats)
-  if (/বোর্ড|board|ssc|কারিগরি|technical|২০২৬|২০২৫|২০২৪|২০২৩|২০২২|2026|2025|2024|অন্যান্য বোর্ড|বোর্ডের তুলনা|ঢাকা.*মাদ্রাসা|মাদ্রাসা.*অন্যান্য/.test(q)) {
+  if (/বোর্ড|board|ssc|কারিগরি|technical|২০২৬|২০২৫|২০২৪|২০২৩|২০২২|2026|2025|2024|benchmark/.test(q)) {
     const compareRows = BOARD_COMPARISON_2025_2026.filter((b) => b.pass2026 !== null);
     return {
-      answer:
-        'বাংলাদেশ শিক্ষা বোর্ডের প্রকাশিত ফলাফল অনুযায়ী ২০২২ সালে দাখিল পাসের হার ছিল ৮২.২২%, যা ২০২৬ সালে কমে ৫৫.৪৯%-এ নেমে এসেছে (২৩ বছরের সর্বনিম্ন, −২৬.৭৩ পয়েন্ট পতন)। ২০২৬ সালে ১১টি বোর্ডের গড় পাসের হার ছিল ৬২.২৫%, কারিগরি বোর্ডে ৫৮.২০%, এবং ঢাকা বোর্ডে ৭১.৬৩%।',
       highlights: [
         { label: '২০২৬ দাখিল পাস', value: '55.49%' },
         { label: '২০২৬ ১১-বোর্ড গড়', value: '62.25%' },
-        { label: '২০২৬ শূন্য-পাস মাদ্রাসা', value: '226টি' },
+        { label: 'শূন্য-পাস মাদ্রাসা', value: '226টি' },
       ],
       chart: {
         title: '২০২৪–২০২৬ বোর্ডভিত্তিক পাসের হার তুলনা (%)',
@@ -171,149 +147,74 @@ export function askLocalAI(question: string, records: SurveyRecord[]): AIInsight
           d.madrasahGpa5.toLocaleString('en-US'),
         ]),
       },
-      suggestions: [
-        'আমাদের জরিপে পাস ও ফেলের হার কত?',
-        'শিক্ষার্থীদের সবচেয়ে কঠিন বিষয়গুলো কী কী?',
-        'কোন জেলায় সবচেয়ে বেশি ফরম জমা হয়েছে?',
-        'শিক্ষক সন্তুষ্টি, MPO ও ল্যাব সংকট বিশ্লেষণ করো',
-      ],
     };
   }
 
-  // 3. Pass / Fail Analysis
-  if (/পাস|ফেল|pass|fail|ফলাফল|result/.test(q)) {
+  if (/পাস|ফেল|pass|fail|ফলাফল|result|dropout|ঝুঁকি|risk/.test(q) && students.length) {
     const pass = students.filter((r) => r.s_q6_status === 'পাস').length;
     const fail = students.filter((r) => r.s_q6_status === 'ফেল').length;
     const total = pass + fail || 1;
-    const passPct = ((pass / total) * 100).toFixed(1);
-    const failPct = ((fail / total) * 100).toFixed(1);
     return {
-      answer: `আমাদের লাইভ জরিপে ${toBnNum(pass + fail)} জন শিক্ষার্থীর ফলাফলের ভিত্তিতে পাসের হার ${toBnNum(passPct)}% (${toBnNum(pass)} জন) এবং ফেলের হার ${toBnNum(failPct)}% (${toBnNum(fail)} জন)। তুলনামূলকভাবে ২০২৬ সালে জাতীয় দাখিল পাসের হার ছিল ৫৫.৪৯%।`,
       highlights: [
-        { label: 'জরিপ পাস হার', value: `${toBnNum(passPct)}%` },
-        { label: 'জরিপ ফেল হার', value: `${toBnNum(failPct)}%` },
+        { label: 'জরিপ পাস হার', value: `${toBnNum(((pass / total) * 100).toFixed(1))}%` },
+        { label: 'জরিপ ফেল হার', value: `${toBnNum(((fail / total) * 100).toFixed(1))}%` },
         { label: 'গড় GPA', value: toBnNum(avgGpa(students).toFixed(2)) },
       ],
       chart: {
         title: 'শিক্ষার্থী পাস বনাম ফেল সংখ্যা',
-        keys: [{ key: 'value', label: 'শিক্ষার্থী সংখ্যা', color: '#2DD4BF' }],
+        keys: [
+          { key: 'value', label: 'শিক্ষার্থী সংখ্যা', color: '#2DD4BF' },
+        ],
         rows: [
           { name: 'পাস', value: pass },
           { name: 'ফেল', value: fail },
         ],
       },
-      suggestions: [
-        'মাদ্রাসা বোর্ড বনাম অন্যান্য বোর্ডের তুলনা দেখাও',
-        'শিক্ষার্থীদের সবচেয়ে কঠিন বিষয়গুলো কী কী?',
-        'উপস্থিতি ও মোবাইল ব্যবহারের সাথে GPA তুলনা',
-        'জেলাভিত্তিক ফরমের সংখ্যা দেখাও',
-      ],
     };
   }
 
-  // 4. Division / District / Area location comparison
-  if (/জেলা|বিভাগ|এলাকা|লোকেশন|শহর|গ্রাম|চর|হাওর|district|division|location|area|ঢাকা|রাজশাহী|যশোর|কুমিল্লা|বরিশাল|চট্টগ্রাম|সিলেট|দিনাজপুর|ময়মনসিংহ/.test(q)) {
+  if (/জেলা|বিভাগ|এলাকা|লোকেশন|district|division|location|area/.test(q) && records.length) {
     const byDiv = countBy(records, 'division');
     const byDist = countBy(records, 'district').slice(0, 8);
-    const byArea = countBy(students, 's_q5');
-    const divRows = byDiv.map((d) => {
-      const ds = students.filter((r) => r.division === d.name);
-      const dt = teachers.filter((r) => r.division === d.name);
-      return [d.name, toBnNum(ds.length), toBnNum(dt.length), toBnNum(avgGpa(ds).toFixed(2))];
-    });
     return {
-      answer: byDist.length
-        ? `মোট ${toBnNum(records.length)}টি রেকর্ডের মধ্যে সবচেয়ে বেশি ডাটা এসেছে "${byDist[0].name}" জেলা (${toBnNum(byDist[0].value)}টি) ও "${byDiv[0]?.name || '—'}" বিভাগ (${toBnNum(byDiv[0]?.value || 0)}টি) থেকে।`
-        : 'এখনো কোনো জেলা বা বিভাগভিত্তিক ডাটা জমা পড়েনি।',
       highlights: [
         { label: 'শীর্ষ জেলা', value: byDist[0]?.name || '—' },
         { label: 'শীর্ষ বিভাগ', value: byDiv[0]?.name || '—' },
-        { label: 'মোট জেলা কভার্ড', value: toBnNum(new Set(records.map((r) => r.district).filter(Boolean)).size) },
+        { label: 'মোট ফরম', value: toBnNum(records.length) },
       ],
       chart: {
-        title: byDiv.length >= 2 ? 'বিভাগভিত্তিক মোট ফরম সংখ্যা' : 'জেলাভিত্তিক মোট ফরম সংখ্যা',
+        title: byDiv.length >= 2 ? 'বিভাগভিত্তিক ফরম সংখ্যা' : 'জেলাভিত্তিক ফরম সংখ্যা',
         keys: [{ key: 'value', label: 'ফরম সংখ্যা', color: '#38BDF8' }],
         rows: (byDiv.length >= 2 ? byDiv : byDist).map((x) => ({ name: x.name, value: x.value })),
       },
-      table: divRows.length
-        ? { headers: ['বিভাগ', 'শিক্ষার্থী', 'শিক্ষক', 'গড় GPA'], rows: divRows }
-        : byArea.length
-          ? { headers: ['এলাকা', 'শিক্ষার্থী সংখ্যা'], rows: byArea.map((a) => [a.name, toBnNum(a.value)]) }
-          : undefined,
-      suggestions: [
-        'মাদ্রাসা বোর্ড বনাম অন্যান্য বোর্ডের তুলনা দেখাও',
-        'পাস ও ফেলের হার কত?',
-        'কোন অপারেটর কতটি ফরম সংগ্রহ করেছেন?',
-        'শিক্ষার্থীদের গড় GPA ও AI ব্যবহারের অবস্থা কী?',
-      ],
     };
   }
 
-  // 5. Hard subjects / teacher weakness / shortage
-  if (/বিষয়|কঠিন|দুর্বল|সংকট|subject|weak|math|গণিত|ইংরেজি|english|আরবি/.test(q)) {
+  if (/বিষয়|কঠিন|দুর্বল|সংকট|subject|weak/.test(q) && records.length) {
     const sHard = countBy(students, 's_q23').slice(0, 8);
     const tWeak = countBy(teachers, 't_gh1').slice(0, 8);
-    const tShort = countBy(teachers, 't_g10').slice(0, 8);
-    const allNames = [...new Set([...sHard.map((x) => x.name), ...tWeak.map((x) => x.name)])].slice(0, 8);
+    const names = [...new Set([...sHard.map((x) => x.name), ...tWeak.map((x) => x.name)])].slice(0, 8);
     return {
-      answer: sHard.length
-        ? `শিক্ষার্থীদের কাছে সবচেয়ে কঠিন বিষয় হলো "${sHard[0].name}" (${toBnNum(sHard[0].value)} জন)। শিক্ষকদের চোখে দুর্বলতার শীর্ষে: "${tWeak[0]?.name || '—'}" এবং শিক্ষক সংকটের শীর্ষে: "${tShort[0]?.name || '—'}"।`
-        : 'বিষয়ভিত্তিক ডাটা এখনো পাওয়া যায়নি।',
       highlights: [
-        { label: 'সবচেয়ে কঠিন (শিক্ষার্থী)', value: sHard[0]?.name || '—' },
-        { label: 'দুর্বল বিষয় (শিক্ষক)', value: tWeak[0]?.name || '—' },
-        { label: 'শিক্ষক সংকট', value: tShort[0]?.name || '—' },
+        { label: 'কঠিন বিষয়', value: sHard[0]?.name || '—' },
+        { label: 'শিক্ষক দুর্বলতা', value: tWeak[0]?.name || '—' },
       ],
       chart: {
-        title: 'বিষয়ভিত্তিক কঠিনতা বনাম শিক্ষক দুর্বলতা (সংখ্যা)',
+        title: 'কঠিন বিষয় বনাম শিক্ষক দুর্বলতা',
         keys: [
-          { key: 'student', label: 'শিক্ষার্থী কঠিন', color: '#FB7185' },
-          { key: 'teacher', label: 'শিক্ষক দুর্বলতা', color: '#F59E0B' },
+          { key: 'student', label: 'শিক্ষার্থী', color: '#FB7185' },
+          { key: 'teacher', label: 'শিক্ষক', color: '#F59E0B' },
         ],
-        rows: allNames.map((n) => ({
+        rows: names.map((n) => ({
           name: n,
           student: sHard.find((x) => x.name === n)?.value || 0,
           teacher: tWeak.find((x) => x.name === n)?.value || 0,
         })),
       },
-      suggestions: [
-        'শিক্ষক সন্তুষ্টি, MPO ও ল্যাব সংকট বিশ্লেষণ করো',
-        'পাস ও ফেলের হার কত?',
-        'মাদ্রাসা বোর্ড বনাম অন্যান্য বোর্ডের তুলনা দেখাও',
-        'থিমেটিক মতামত বিশ্লেষণ দেখাও',
-      ],
     };
   }
 
-  // 6. Teacher MPO, training, satisfaction & labs
-  if (/শিক্ষক|সন্তুষ্টি|mpo|এমপিও|প্রশিক্ষণ|training|ল্যাব|lab|অবকাঠামো|বিজ্ঞানাগার|কম্পিউটার|লাইব্রেরি|teacher/.test(q)) {
-    const sat = countBy(teachers, 't_g21');
-    const mpoYes = teachers.filter((r) => r.t_g1 === 'হ্যাঁ').length;
-    const trained = teachers.filter((r) => r.t_g13 === 'হ্যাঁ').length;
-    const labNo = students.filter((r) => r.s_q60_sci === 'না' || r.s_q60_sci === 'এই সুবিধা নেই').length;
-    return {
-      answer: `মোট ${toBnNum(teachers.length)} জন শিক্ষকের মধ্যে ${toBnNum(mpoYes)} জন MPO-ভুক্ত ও ${toBnNum(trained)} জন প্রশিক্ষণপ্রাপ্ত। পেশাগত সন্তুষ্টিতে শীর্ষে "${sat[0]?.name || '—'}"। বিজ্ঞানাগার নেই বা অকার্যকর এমন শিক্ষার্থী ${toBnNum(labNo)} জন।`,
-      highlights: [
-        { label: 'MPO-ভুক্ত শিক্ষক', value: `${toBnNum(mpoYes)} / ${toBnNum(teachers.length)}` },
-        { label: 'প্রশিক্ষণপ্রাপ্ত', value: toBnNum(trained) },
-        { label: 'বিজ্ঞানাগার সংকট', value: `${toBnNum(labNo)} জন` },
-      ],
-      chart: {
-        title: 'শিক্ষক পেশাগত সন্তুষ্টির চিত্র',
-        keys: [{ key: 'value', label: 'শিক্ষক সংখ্যা', color: '#F59E0B' }],
-        rows: sat.map((x) => ({ name: x.name, value: x.value })),
-      },
-      suggestions: [
-        'শিক্ষার্থীদের সবচেয়ে কঠিন বিষয়গুলো কী কী?',
-        'মাদ্রাসা বোর্ড বনাম অন্যান্য বোর্ডের তুলনা দেখাও',
-        'থিমেটিক মতামত বিশ্লেষণ দেখাও',
-        'কোন অপারেটর কতটি ফরম সংগ্রহ করেছেন?',
-      ],
-    };
-  }
-
-  // 7. Team / operators / target
-  if (/অপারেটর|মেম্বার|টিম|team|operator|alamin|kobir|jahid|mithun|nur jahan|maiesha|টার্গেট|লক্ষ্য|target|সিরিয়াল|serial/.test(q)) {
+  if (/অপারেটর|মেম্বার|টিম|team|operator|টার্গেট|target/.test(q)) {
     const team = TEAM.map((m) => ({
       name: m,
       student: students.filter((r) => r.collectorMember === m).length,
@@ -321,7 +222,6 @@ export function askLocalAI(question: string, records: SurveyRecord[]): AIInsight
     }));
     const sorted = [...team].sort((a, b) => b.student + b.teacher - (a.student + a.teacher));
     return {
-      answer: `মোট লক্ষ্যমাত্রা ৮০০-এর বিপরীতে এ পর্যন্ত ${toBnNum(records.length)}টি ফরম (${toBnNum(((records.length / 800) * 100).toFixed(1))}%) সংগৃহীত হয়েছে। শীর্ষ সংগ্রাহক "${sorted[0]?.name}" (${toBnNum(sorted[0].student + sorted[0].teacher)}টি)।`,
       highlights: sorted.slice(0, 3).map((t) => ({ label: t.name, value: `${toBnNum(t.student + t.teacher)}টি` })),
       chart: {
         title: 'অপারেটরভিত্তিক সংগ্রহ: শিক্ষার্থী বনাম শিক্ষক',
@@ -331,98 +231,210 @@ export function askLocalAI(question: string, records: SurveyRecord[]): AIInsight
         ],
         rows: team,
       },
-      table: {
-        headers: ['অপারেটর', 'শিক্ষার্থী', 'শিক্ষক', 'মোট'],
-        rows: sorted.map((t) => [t.name, toBnNum(t.student), toBnNum(t.teacher), toBnNum(t.student + t.teacher)]),
-      },
+    };
+  }
+
+  return { highlights: [] };
+}
+
+/**
+ * Rich, thoughtful local hybrid reasoning fallback (covers AI Engineering, Neural Networks,
+ * ML modeling, live BMEPAP data analysis, multi-turn context, and friendly general chat)
+ */
+export function askLocalAI(question: string, records: SurveyRecord[], history: ChatTurn[] = []): AIInsightResponse {
+  const t0 = performance.now();
+  const raw = question.trim();
+  const q = raw.toLowerCase();
+  const students = records.filter((r) => r.type === 'student');
+  const teachers = records.filter((r) => r.type === 'teacher');
+  const visual = buildVisualAttachment(raw, records);
+
+  const prevBot = [...history].reverse().find((h) => h.role === 'model')?.text || '';
+
+  // 1. Follow-up conversational phrasing ("সহজ করে বলো", "কারণ কী", "উদাহরণ")
+  if (/^(সহজ করে|আরেকটু|বিস্তারিত|উদাহরণ|কারণ কী|কেন|আরো বলো|explain more|why|example)/i.test(q) && prevBot) {
+    return {
+      engine: 'local-hybrid',
+      elapsedMs: Math.round(performance.now() - t0),
+      thoughtSummary: 'আগের আলোচনার কনটেক্সট মিলিয়ে সহজ ও প্র্যাকটিক্যাল উদাহরণসহ ব্যাখ্যা তৈরি করছি।',
+      answer: `অবশ্যই, আরও সহজভাবে বলি! আগের উত্তরে আমরা যে মূল বিষয়টি নিয়ে কথা বলছিলাম, তার আসল কথা হলো:\n\n• প্রথমত, ডাটার প্যাটার্নটা দেখতে হয় — কোন ফ্যাক্টর বাড়লে ফলাফল কমছে বা বাড়ছে।\n• দ্বিতীয়ত, শুধু গড় (average) দেখলে অনেক সময় আসল ঝুঁকি লুকিয়ে থাকে; তাই গ্রুপভিত্তিক তুলনা (যেমন গ্রাম বনাম শহর, অথবা বেশি উপস্থিতি বনাম কম উপস্থিতি) করলে পরিষ্কার ছবি মেলে।\n• তৃতীয়ত, রিয়েল-টাইমে যখন নতুন ফরম জমা পড়ে, প্রতিটা সিগন্যাল (উপস্থিতি, মোবাইল সময়, গাইড নির্ভরতা, ল্যাব সুবিধা) একসাথে দেখে সিদ্ধান্ত নিলে সবচেয়ে ভালো ফল পাওয়া যায়।\n\nতুমি চাইলে নির্দিষ্ট কোনো টপিক ধরে বলো — আমি ধাপে ধাপে ভেঙে দেখাব।`,
+      highlights: [{ label: 'কনটেক্সট মোড', value: 'Follow-up' }],
       suggestions: [
-        'বর্তমান গবেষণার সম্পূর্ণ সারসংক্ষেপ দেখাও',
-        'কোন জেলায় সবচেয়ে বেশি ফরম জমা হয়েছে?',
-        'পাস ও ফেলের হার কত?',
-        'মাদ্রাসা বোর্ড বনাম অন্যান্য বোর্ডের তুলনা দেখাও',
+        'আমাদের রিয়েল-টাইম ডাটা গভীরভাবে বিশ্লেষণ করে কী কী ঝুঁকি দেখছো?',
+        'এই ডাটা দিয়ে Dropout / Fail Prediction মডেল কীভাবে বানাব?',
+        'Neural Network কীভাবে শেখে?',
       ],
     };
   }
 
-  // 8. Thematic / open-ended feedback
-  if (/থিমেটিক|মতামত|পরামর্শ|theme|feedback/.test(q)) {
-    const textItems: string[] = [];
-    records.forEach((r) => {
-      [r.s_q90, r.s_q92_1, r.t_dh_sug1, r.t_gh6].forEach((v) => {
-        if (typeof v === 'string' && v.trim()) textItems.push(v.toLowerCase());
-      });
-    });
-    const rows = THEMATIC_BUCKETS.map((b) => ({
-      name: b.name,
-      value: textItems.filter((txt) => b.keys.some((k) => txt.includes(k.toLowerCase()))).length,
-    })).sort((a, b) => b.value - a.value);
+  // 2. Neural Network / Deep Learning / Transformer / Attention / Backpropagation
+  if (/neural network|নিউরাল|deep learning|ডিপ লার্নিং|transformer|attention|backprop|gradient|perceptron|cnn|rnn|lstm|mlp|activation/.test(q)) {
     return {
-      answer: `মোট ${toBnNum(textItems.length)}টি লিখিত মতামত/পরামর্শ বিশ্লেষণ করে সবচেয়ে বেশি আলোচিত থিম পাওয়া গেছে "${rows[0]?.name || '—'}" (${toBnNum(rows[0]?.value || 0)} বার)।`,
-      highlights: rows.slice(0, 3).map((x) => ({ label: x.name, value: `${toBnNum(x.value)}টি` })),
-      chart: {
-        title: 'লিখিত মতামতের থিমভিত্তিক বণ্টন',
-        keys: [{ key: 'value', label: 'উল্লেখ সংখ্যা', color: '#2DD4BF' }],
-        rows,
-      },
-      suggestions: [
-        'শিক্ষক সন্তুষ্টি, MPO ও ল্যাব সংকট বিশ্লেষণ করো',
-        'শিক্ষার্থীদের সবচেয়ে কঠিন বিষয়গুলো কী কী?',
-        'পাস ও ফেলের হার কত?',
-        'BMEPAP প্রজেক্ট সম্পর্কে বিস্তারিত বলো',
-      ],
-    };
-  }
-
-  // 9. Mobile, AI usage, Guidebook, Attendance, Income & Overall Overview
-  const avg = avgGpa(students);
-  const aiUsers = countBy(students, 's_q74');
-  const aiActive = students.filter((r) => r.s_q74 && r.s_q74 !== 'কখনো না').length;
-  const guideDep = students.filter((r) => r.s_q18 === 'খুব বেশি' || r.s_q18 === 'মোটামুটি').length;
-  const highAtt = students.filter((r) => r.s_q19 === '৯০% বা তার বেশি').length;
-  const mobByGpa = countBy(students, 's_q14').map((x) => ({
-    name: x.name.replace(' ব্যবহার করি না', ' নেই').replace(' থেকে ', '–'),
-    value: avgGpa(students.filter((r) => r.s_q14 === x.name)),
-  }));
-
-  if (/মোবাইল|mobile|phone|উপস্থিতি|attendance|গাইড|guide|আয়|income|অভিভাবক|বাবা|মা/.test(q)) {
-    return {
-      answer: `জরিপ অনুযায়ী ${toBnNum(guideDep)} জন শিক্ষার্থী (${students.length ? toBnNum(((guideDep / students.length) * 100).toFixed(1)) : '০'}%) গাইড/নোট বইয়ের ওপর বেশি বা মোটামুটি নির্ভরশীল এবং ${toBnNum(highAtt)} জনের উপস্থিতি ৯০% বা তার বেশি। নিচে মোবাইল ব্যবহার অনুযায়ী গড় GPA তুলনা দেখানো হলো।`,
+      engine: 'local-hybrid',
+      elapsedMs: Math.round(performance.now() - t0),
+      thoughtSummary: 'Neural Network ও Transformer আর্কিটেকচারের মূল গণিত/ধারণাগুলো সহজ ভাষায় সাজিয়ে BMEPAP প্রজেক্টের সাথে যুক্ত করছি।',
+      answer: `দারুণ প্রশ্ন! Neural Network আসলে মানুষের মস্তিষ্কের নিউরনের অনুপ্রেরণায় তৈরি একটি গাণিতিক সিস্টেম — খুব সহজে ভাবলে এটা ৩টি ধাপে শেখে:\n\n1. **Forward Pass (অনুমান করা):** ইনপুট ফিচারগুলো (যেমন উপস্থিতি, পড়ার সময়, মোবাইল সময়, পারিবারিক আয়) প্রতিটা লেয়ারে Weight দিয়ে গুণ ও Bias যোগ হয়ে একটি Activation Function (যেমন ReLU / Sigmoid) পার করে প্রেডিকশন দেয়।\n2. **Loss Calculation (ভুল মাপা):** আসল ফলাফল আর মডেলের অনুমানের পার্থক্যটা Loss Function (যেমন Cross-Entropy বা MSE) দিয়ে মাপা হয়।\n3. **Backpropagation + Gradient Descent (ভুল থেকে শেখা):** Calculus-এর Chain Rule ব্যবহার করে মডেল পেছন দিকে হিসাব করে কোন Weight কতটুকু বদলালে ভুল কমবে, তারপর Optimizer (যেমন Adam) সেটাকে ধীরে ধীরে আপডেট করে।\n\nআর **Transformer (যেমন Gemini / GPT)**-এর জাদু হলো **Self-Attention**: এটি একটি বাক্যের প্রতিটা শব্দকে একই সাথে বাকি সব শব্দের সাথে তুলনা করে বোঝে কোন শব্দটি কার সাথে সম্পর্কিত!\n\nআমাদের **BMEPAP** প্রজেক্টে তুমি এটি দিয়ে **Fail/Dropout Risk Classifier** বানাতে পারো (তুলনামূলক ছোট ট্যাবুলার ডাটা হলে আগে Gradient Boosting / XGBoost বা Logistic Regression ট্রাই করা ভালো, আর বেশি ডাটা হলে ২-৩ লেয়ারের MLP Neural Network)।`,
       highlights: [
-        { label: 'গড় GPA', value: toBnNum(avg.toFixed(2)) },
-        { label: 'গাইড বই নির্ভর', value: toBnNum(guideDep) },
-        { label: '৯০%+ উপস্থিতি', value: toBnNum(highAtt) },
+        { label: 'Core Loop', value: 'Forward → Loss → Backprop' },
+        { label: 'Transformer', value: 'Self-Attention' },
+        { label: 'Tabular Tip', value: 'XGBoost vs MLP' },
       ],
-      chart: {
-        title: 'মোবাইল ব্যবহার সময় বনাম গড় GPA',
-        keys: [{ key: 'value', label: 'গড় GPA', color: '#F59E0B' }],
-        rows: mobByGpa,
-      },
       suggestions: [
-        'শিক্ষার্থীদের গড় GPA ও AI ব্যবহারের অবস্থা কী?',
-        'পাস ও ফেলের হার কত?',
-        'শিক্ষার্থীদের সবচেয়ে কঠিন বিষয়গুলো কী কী?',
-        'মাদ্রাসা বোর্ড বনাম অন্যান্য বোর্ডের তুলনা দেখাও',
+        'এই ডাটা দিয়ে Dropout / Fail Prediction মডেল কীভাবে বানাব?',
+        'AI Engineering-এ RAG এবং Fine-tuning এর পার্থক্য কী?',
+        'Overfitting কীভাবে ধরব ও আটকাব?',
       ],
     };
   }
 
+  // 3. AI Engineering / RAG / Fine-tuning / LLM / Embeddings / Prompting
+  if (/ai engineering|rag|fine[- ]?tun|llm|embedding|vector|prompt engineering|hallucination|agent|eval|মডেল কীভাবে বানাব|predict|dropout|xgboost|random forest|overfit/.test(q)) {
+    const n = students.length;
+    return {
+      engine: 'local-hybrid',
+      elapsedMs: Math.round(performance.now() - t0),
+      thoughtSummary: `AI Engineering বেস্ট-প্র্যাকটিস ও আমাদের লাইভ ${toBnNum(n)} জন শিক্ষার্থীর ট্যাবুলার ডাটার বাস্তবতা মিলিয়ে পাইপলাইন ডিজাইন করছি।`,
+      answer: `প্র্যাকটিক্যাল **AI Engineering** দৃষ্টিকোণ থেকে দুটি গুরুত্বপূর্ণ বিষয় পরিষ্কার করে বলি:\n\n**১) RAG বনাম Fine-tuning:**\n• **RAG (Retrieval-Augmented Generation):** যখন তোমার ডাটা বারবার আপডেট হয় (ঠিক যেমন BMEPAP-এর লাইভ জরিপ!), তখন RAG সবচেয়ে ভালো। এতে নতুন ডাটা খুঁজে এনে (Vector/Keyword Retrieval) LLM-এর প্রম্পটে কনটেক্সট হিসেবে দেওয়া হয় — হ্যালুসিনেশন কমে ও খরচও কম।\n• **Fine-tuning:** যখন মডেলের কথা বলার ভঙ্গি, ফরম্যাট বা বিশেষ ডোমেইন স্কিল স্থায়ীভাবে বদলাতে হয়, তখন Fine-tuning কাজে লাগে।\n\n**২) BMEPAP ডাটা দিয়ে Fail / Dropout Prediction পাইপলাইন (বর্তমান শিক্ষার্থী: ${toBnNum(n)} জন):**\n• **Step 1 (Data Cleaning):** মিসিং ভ্যালু হ্যান্ডেল, স্কিপ-লজিক ক্লিন, ক্যাটাগরিকাল ভ্যালু One-Hot / Ordinal Encoding।\n• **Step 2 (Baseline Model):** Logistic Regression → তারপর Random Forest / LightGBM / XGBoost (ছোট-মাঝারি ট্যাবুলার ডাটায় Neural Network-এর চেয়ে প্রায়ই ভালো করে!)।\n• **Step 3 (Validation):** Stratified K-Fold Cross-Validation, আর শুধু Accuracy নয় — **F1-Score, ROC-AUC ও Recall** দেখা (কারণ ফেল-ঝুঁকিপূর্ণ শিক্ষার্থী মিস করা যাবে না)।\n• **Step 4 (Explainability):** **SHAP** ব্যবহার করে দেখানো কোন কারণে (যেমন কম উপস্থিতি নাকি গণিত দুর্বলতা) মডেল ঝুঁকি দেখাচ্ছে।`,
+      highlights: [
+        { label: 'লাইভ শিক্ষার্থী', value: toBnNum(n) },
+        { label: 'Live Data Stack', value: 'RAG > Fine-tune' },
+        { label: 'Key Metric', value: 'F1 & Recall' },
+      ],
+      suggestions: [
+        'Neural Network ও Transformer কীভাবে কাজ করে সহজ করে বুঝাও',
+        'আমাদের রিয়েল-টাইম ডাটা গভীরভাবে বিশ্লেষণ করে কী কী ঝুঁকি দেখছো?',
+        'মাদ্রাসা বোর্ড বনাম অন্যান্য বোর্ডের ২০২২–২০২৬ তুলনা ও কারণ কী?',
+      ],
+    };
+  }
+
+  // 4. Deep real-time BMEPAP data diagnostic / risk analysis
+  if (/ঝুঁকি|risk|বিশ্লেষণ|analysis|সারসংক্ষেপ|overview|রিপোর্ট|summary|ডাটা|data|পাস|ফেল|gpa|বিষয়|জেলা|বিভাগ|অপারেটর|বোর্ড|শিক্ষক|মোবাইল|ল্যাব/.test(q)) {
+    const pass = students.filter((r) => r.s_q6_status === 'পাস').length;
+    const fail = students.filter((r) => r.s_q6_status === 'ফেল').length;
+    const passTotal = pass + fail;
+    const passRate = passTotal ? ((pass / passTotal) * 100).toFixed(1) : 'N/A';
+    const guideDep = students.filter((r) => r.s_q18 === 'খুব বেশি' || r.s_q18 === 'মোটামুটি').length;
+    const labNo = students.filter((r) => r.s_q60_sci === 'না' || r.s_q60_sci === 'এই সুবিধা নেই').length;
+    const sHard = countBy(students, 's_q23').slice(0, 3).map((x) => `${x.name} (${toBnNum(x.value)})`).join(', ');
+    const mpoYes = teachers.filter((r) => r.t_g1 === 'হ্যাঁ').length;
+    const divTop = countBy(records, 'division')[0];
+
+    const isBoard = /বোর্ড|board|২০২৬|২০২৫|ssc/.test(q);
+    const answer = isBoard
+      ? `জাতীয় পরীক্ষার প্রকাশিত পরিসংখ্যানটা সত্যিই চিন্তার মতো — ২০২২ সালে দাখিল পাসের হার ছিল **৮২.২২%**, যা ২০২৬ সালে কমে **৫৫.৪৯%**-এ নেমেছে (২৩ বছরের সর্বনিম্ন, −২৬.৭৩ পয়েন্ট পতন)। ২০২৬ সালে ১১টি বোর্ডের গড় ছিল **৬২.২৫%** এবং **২২৬টি** মাদ্রাসায় একজনও পাস করেনি।\n\nআমাদের নিজস্ব রিয়েল-টাইম জরিপেও এই প্রবণতার মূল কারণগুলো ফুটে উঠছে:\n• দ্বিমুখী সিলেবাস চাপের মধ্যে **গণিত, ইংরেজি ও আইসিটি**-তে সবচেয়ে বেশি দুর্বলতা।\n• গ্রামাঞ্চলে বিজ্ঞানাগার/কম্পিউটার ল্যাব সংকট এবং গাইড বই নির্ভরতা।\n• শিক্ষক সংকট ও প্রশিক্ষণ ঘাটতি।\n\nআমরা চাইলে এখন এই লাইভ ডাটা দিয়ে জেলাভিত্তিক রিস্ক স্কোরও বিশ্লেষণ করতে পারি।`
+      : `আমি লাইভ ডাটাবেজের **${toBnNum(records.length)}টি রেকর্ড** (শিক্ষার্থী ${toBnNum(students.length)}, শিক্ষক ${toBnNum(teachers.length)}) বিশ্লেষণ করে দেখলাম:\n\n• **ফলাফল ও GPA:** গড় GPA **${toBnNum(avgGpa(students).toFixed(2))}**${passTotal ? `, পাসের হার **${toBnNum(passRate)}%** (পাস ${toBnNum(pass)}, ফেল ${toBnNum(fail)})` : ''}।\n• **প্রধান ঝুঁকি সিগন্যাল:** গাইড বই নির্ভর শিক্ষার্থী **${toBnNum(guideDep)} জন**, বিজ্ঞানাগার সংকটে **${toBnNum(labNo)} জন**।${sHard ? `\n• **সবচেয়ে কঠিন বিষয়:** ${sHard}।` : ''}\n• **শিক্ষক ও অবস্থান:** MPO-ভুক্ত শিক্ষক **${toBnNum(mpoYes)} / ${toBnNum(teachers.length)}**${divTop ? `, শীর্ষ বিভাগ **${divTop.name}** (${toBnNum(divTop.value)}টি ফরম)` : ''}।\n\n**আমার পরামর্শ:** কম উপস্থিতি, গাইড নির্ভরতা ও কঠিন বিষয়ের ওপর ভিত্তি করে একটি আর্লি-ওয়ার্নিং স্কোর তৈরি করলে দুর্বল শিক্ষার্থীদের পরীক্ষার আগেই শনাক্ত করা যাবে।`;
+
+    return {
+      engine: 'local-hybrid',
+      elapsedMs: Math.round(performance.now() - t0),
+      thoughtSummary: `মোট ${toBnNum(records.length)}টি লাইভ রেকর্ড (শিক্ষার্থী ${toBnNum(students.length)}, শিক্ষক ${toBnNum(teachers.length)}) স্ক্যান করে ফলাফল, কঠিন বিষয়, অবকাঠামো ও জাতীয় ২০২২–২০২৬ বেঞ্চমার্ক তুলনা করা হয়েছে।`,
+      answer,
+      highlights: visual.highlights.length
+        ? visual.highlights
+        : [
+            { label: 'মোট ফরম', value: toBnNum(records.length) },
+            { label: 'গড় GPA', value: toBnNum(avgGpa(students).toFixed(2)) },
+            { label: 'পাসের হার', value: passTotal ? `${toBnNum(passRate)}%` : '—' },
+          ],
+      chart: visual.chart,
+      table: visual.table,
+      suggestions: [
+        'মাদ্রাসা বোর্ড বনাম অন্যান্য বোর্ডের ২০২২–২০২৬ তুলনা ও কারণ কী?',
+        'এই ডাটা দিয়ে Dropout / Fail Prediction মডেল কীভাবে বানাব?',
+        'কোন অপারেটর কতটি ফরম সংগ্রহ করেছেন?',
+        'Neural Network কীভাবে শেখে?',
+      ],
+    };
+  }
+
+  // 5. Open-ended conversational reply (never blocks the user!)
+  const themes = countBy(students, 's_q23').slice(0, 2).map((x) => x.name).join(', ');
   return {
-    answer: `বর্তমান ডাটাবেজে মোট ${toBnNum(records.length)}টি ফরম রয়েছে (শিক্ষার্থী: ${toBnNum(students.length)}, শিক্ষক: ${toBnNum(teachers.length)})। শিক্ষার্থীদের গড় GPA ${toBnNum(avg.toFixed(2))}, AI ব্যবহারকারী ${toBnNum(aiActive)} জন (${students.length ? toBnNum(((aiActive / students.length) * 100).toFixed(1)) : '০'}%) এবং গাইড বই নির্ভরশীল ${toBnNum(guideDep)} জন।`,
+    engine: 'local-hybrid',
+    elapsedMs: Math.round(performance.now() - t0),
+    thoughtSummary: 'প্রশ্নটি বুঝে প্রাকৃতিক কথোপকথনের মতো উত্তর তৈরি করছি। (লাইভ Gemini সংযুক্ত হলে যেকোনো গভীর ওপেন-এন্ডেড বিষয়ে সরাসরি উত্তর পাবেন।)',
+    answer: `আমি তোমার প্রশ্নটা বুঝেছি — "${raw}"।\n\nআমি এখন **লোকাল হাইব্রিড ইঞ্জিনে** আছি, তাই **BMEPAP রিয়েল-টাইম ডাটা**, **শিক্ষা বোর্ড তুলনা**, **AI Engineering**, **Neural Network**, **Transformers**, এবং **ML মডেলিং** নিয়ে গভীর বিশ্লেষণ দিতে পারছি${themes ? ` (যেমন এখন আমাদের ডাটায় কঠিন বিষয়ের শীর্ষে আছে ${themes})` : ''}।\n\nযেকোনো সাধারণ বিষয়, কোডিং, রিসার্চ পেপার বা গভীর Gemini-র মতো কথোপকথনের জন্য **Code.gs v6.3.0** Google Apps Script-এ ডিপ্লয় করে রাখলে আমি সরাসরি **Gemini Live** মোডে চলে যাব!`,
     highlights: [
-      { label: 'মোট ফরম', value: toBnNum(records.length) },
-      { label: 'গড় GPA', value: toBnNum(avg.toFixed(2)) },
-      { label: 'AI ব্যবহারকারী', value: toBnNum(aiActive) },
+      { label: 'ইঞ্জিন', value: 'Local Hybrid' },
+      { label: 'লাইভ রেকর্ড', value: toBnNum(records.length) },
+      { label: 'Gemini Live', value: 'Code.gs v6.3' },
     ],
-    chart: {
-      title: 'শিক্ষার্থীদের AI ব্যবহারের হার',
-      keys: [{ key: 'value', label: 'শিক্ষার্থী সংখ্যা', color: '#2DD4BF' }],
-      rows: aiUsers.map((x) => ({ name: x.name, value: x.value })),
-    },
     suggestions: [
-      'মাদ্রাসা বোর্ড বনাম অন্যান্য বোর্ডের তুলনা দেখাও',
-      'পাস ও ফেলের হার কত?',
-      'কোন জেলায় সবচেয়ে বেশি ফরম জমা হয়েছে?',
-      'শিক্ষক সন্তুষ্টি, MPO ও ল্যাব সংকট বিশ্লেষণ করো',
+      'আমাদের রিয়েল-টাইম ডাটা গভীরভাবে বিশ্লেষণ করে কী কী ঝুঁকি দেখছো?',
+      'Neural Network ও Transformer কীভাবে কাজ করে সহজ করে বুঝাও',
+      'AI Engineering-এ RAG এবং Fine-tuning এর পার্থক্য কী?',
+      'মাদ্রাসা বোর্ড বনাম অন্যান্য বোর্ডের ২০২২–২০২৬ তুলনা ও কারণ কী?',
     ],
   };
+}
+
+/**
+ * Primary hybrid conversational AI entry point:
+ * 1) Tries real Gemini LLM via Google Apps Script (`action: 'chat'`) when connected
+ * 2) Attaches matching live Recharts bar charts & comparison tables from real DB
+ * 3) Gracefully falls back to the intelligent Local Hybrid Reasoning Engine if offline / v6.2 endpoint
+ */
+export async function askHybridAI(params: {
+  question: string;
+  records: SurveyRecord[];
+  history: ChatTurn[];
+  syncConfig: SyncConfig;
+  deepThink: boolean;
+  signal?: AbortSignal;
+}): Promise<AIInsightResponse> {
+  const { question, records, history, syncConfig, deepThink, signal } = params;
+  const visual = buildVisualAttachment(question, records);
+  const hasEndpoint = Boolean(syncConfig.gsheetUrl && syncConfig.gsheetToken);
+
+  if (hasEndpoint && navigator.onLine) {
+    try {
+      const t0 = performance.now();
+      const contextSummary = buildLiveContextSnapshot(records);
+      const res = await callSheetsApi(
+        syncConfig,
+        {
+          action: 'chat',
+          message: question,
+          deepThink,
+          contextSummary,
+          history: history.slice(-10),
+        },
+        deepThink ? 65000 : 40000,
+        signal
+      );
+
+      if (res.reply) {
+        return {
+          engine: 'gemini-live',
+          model: res.model || 'gemini',
+          elapsedMs: res.elapsedMs || Math.round(performance.now() - t0),
+          thoughtSummary: res.thoughtSummary || 'রিয়েল-টাইম ডাটা ও প্রশ্নের কনটেক্সট বিশ্লেষণ করে উত্তর তৈরি করা হয়েছে।',
+          answer: res.reply,
+          highlights: visual.highlights,
+          chart: visual.chart,
+          table: visual.table,
+          suggestions:
+            res.suggestions && res.suggestions.length
+              ? res.suggestions
+              : QUICK_AI_PROMPTS.slice(0, 3),
+        };
+      }
+    } catch (err) {
+      if (signal?.aborted) throw err;
+      // Transparently fall back to Local Hybrid if Code.gs hasn't been upgraded to v6.3 yet or key quota hit
+      const local = askLocalAI(question, records, history);
+      return {
+        ...local,
+        fallbackNote:
+          err instanceof Error && /অজানা action/i.test(err.message)
+            ? 'Gemini Live চালু করতে Apps Script-এ নতুন Code.gs (v6.3.0) ডিপ্লয় করুন — আপাতত Local Hybrid উত্তর দেওয়া হলো।'
+            : undefined,
+      };
+    }
+  }
+
+  // Subtle natural thinking pause so local hybrid feels thoughtful (not jarring instant flash)
+  await new Promise((r) => setTimeout(r, deepThink ? 850 : 480));
+  return askLocalAI(question, records, history);
 }
