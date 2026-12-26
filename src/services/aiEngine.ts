@@ -73,7 +73,7 @@ const INTENT_KEYWORDS: Record<Exclude<IntentId, 'followup' | 'greeting' | 'thank
     '2022', '2023', '2024', '2025', '2026', '২০২২', '২০২৩', '২০২৪', '২০২৫', '২০২৬', 'তুলনা', 'tulona', 'compare', 'national', 'জাতীয়', 'zero pass', 'শূন্য পাস',
   ],
   pass_fail: [
-    'pass', 'পাস', 'pash', 'fail', 'ফেল', 'feil', 'ফলাফল', 'result', 'folafol', 'gpa', 'জিপিএ', 'score', 'রেজাল্ট', 'পাসের হার', 'ফেলের হার', 'পরীক্ষা', 'porikkha',
+    'pass', 'পাস', 'pash', 'fail', 'ফেল', 'feil', 'ফলাফল', 'result', 'folafol', 'gpa', 'জিপিএ', 'exam score', 'রেজাল্ট', 'পাসের হার', 'ফেলের হার', 'পরীক্ষা', 'porikkha',
   ],
   location: [
     'district', 'জেলা', 'jila', 'zila', 'division', 'বিভাগ', 'bivag', 'location', 'লোকেশন', 'area', 'এলাকা', 'elaka',
@@ -105,6 +105,9 @@ const INTENT_KEYWORDS: Record<Exclude<IntentId, 'followup' | 'greeting' | 'thank
   ],
 };
 
+const OFF_TOPIC_BLOCK =
+  /\b(cricket|football|ipl|bpl|fifa|messi|ronaldo|movie|song|music|weather|recipe|cook|biryani|bitcoin|crypto|stock|joke|politics|election|netflix|pubg|free fire|valorant|match score)\b|ক্রিকেট|ফুটবল|খেলা|মেসি|রোনালদো|সিনেমা|মুভি|গান|মিউজিক|আবহাওয়া|বৃষ্টি হবে|রান্না|রেসিপি|বিরিয়ানি|শেয়ার বাজার|কৌতুক|জোক|প্রেম|রাজনীতি|নির্বাচন/i;
+
 function bigrams(str: string): Set<string> {
   const s = str.replace(/\s+/g, ' ').trim();
   const out = new Set<string>();
@@ -122,7 +125,7 @@ function similarity(a: string, b: string): number {
 }
 
 /**
- * Neural-style weighted semantic intent classifier (exact phrase + fuzzy bigram cosine similarity)
+ * Neural-style weighted semantic intent classifier (exact phrase + fuzzy bigram cosine similarity + strict off-topic guard)
  */
 function classifyIntent(raw: string): { intent: IntentId | 'out_of_scope'; score: number } {
   const q = raw.toLowerCase().trim();
@@ -134,6 +137,12 @@ function classifyIntent(raw: string): { intent: IntentId | 'out_of_scope'; score
   if (/^(thanks|thank you|tnx|ধন্যবাদ|থ্যাংকস|শাবাশ|ভালো|nice|good|ok|ওকে|ঠিক আছে)\b/i.test(q) && q.length < 35) {
     return { intent: 'thanks', score: 1 };
   }
+
+  // Hard negative scope guard: block unrelated topics unless explicitly referencing BMEPAP/Madrasah
+  if (OFF_TOPIC_BLOCK.test(q) && !/bmepap|মাদ্রাসা|madrasah|দাখিল|dakhil/.test(q)) {
+    return { intent: 'out_of_scope', score: 0 };
+  }
+
   if (/^(সহজ করে|আরেকটু|বিস্তারিত|উদাহরণ|কারণ কী|কেন|আরো বলো|ওটা|সেটা|এটা|explain more|why|example|simple)/i.test(q) && q.length < 50) {
     return { intent: 'followup', score: 0.9 };
   }
