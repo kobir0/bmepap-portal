@@ -55,7 +55,7 @@ A modern, offline-first research data collection and analytics platform built wi
 
 The backend script file is located at:
 
-**`apps-script/Code.gs`** *(version `6.3.0`)*
+**`apps-script/Code.gs`** *(version `6.4.0`)*
 
 1. Open [script.google.com](https://script.google.com) and link a project to your Google Sheet.
 2. Replace the default code with the contents of **`apps-script/Code.gs`**.

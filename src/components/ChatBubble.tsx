@@ -27,11 +27,11 @@ export function ChatBubble() {
     {
       id: 'init',
       role: 'bot',
-      text: 'আসসালামু আলাইকুম! BMEPAP ডাটা, AI Engineering, Neural Network বা যেকোনো বিষয়ে কথা বলো।',
+      text: 'হ্যালো! BMEPAP ডাটা, বোর্ড তুলনা বা রিপোর্ট নিয়ে কিছু জানতে জিজ্ঞেস করো।',
       report: {
         answer: '',
         highlights: [],
-        suggestions: QUICK_AI_PROMPTS.slice(0, 3),
+        suggestions: QUICK_AI_PROMPTS.slice(0, 2),
       },
     },
   ]);
@@ -64,7 +64,8 @@ export function ChatBubble() {
         deepThink: false,
       });
       setMessages((prev) => [...prev, { id: `b_${Date.now()}`, role: 'bot', text: report.answer, report }]);
-      haptics.success();
+      if (report.outOfScope) haptics.warning();
+      else haptics.notify();
     } finally {
       setThinking(false);
     }

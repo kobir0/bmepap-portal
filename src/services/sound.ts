@@ -1,4 +1,4 @@
-// Lightweight Web Audio API notification sound engine (zero external audio files)
+// Modern glassy/marimba Web Audio notification engine (zero external audio files)
 const LS_SOUND = 'bmepap_sound_enabled_v1';
 
 let audioCtx: AudioContext | null = null;
@@ -34,49 +34,94 @@ export function setSoundEnabled(enabled: boolean): void {
   }
 }
 
-type ToneStep = { freq: number; dur: number; delay: number; type?: OscillatorType; gain?: number };
+interface GlassNote {
+  freq: number;
+  endFreq?: number;
+  delay: number;
+  dur: number;
+  gain: number;
+  type?: OscillatorType;
+  cutoff?: number;
+}
 
-const PATTERNS: Record<'success' | 'notify' | 'warning' | 'danger' | 'tap', ToneStep[]> = {
-  tap: [{ freq: 520, dur: 0.035, delay: 0, type: 'sine', gain: 0.035 }],
+function playGlassNote(ctx: AudioContext, now: number, n: GlassNote): void {
+  const osc = ctx.createOscillator();
+  const harm = ctx.createOscillator();
+  const filter = ctx.createBiquadFilter();
+  const env = ctx.createGain();
+  const harmGain = ctx.createGain();
+
+  const start = now + n.delay;
+  osc.type = n.type || 'sine';
+  osc.frequency.setValueAtTime(n.freq, start);
+  if (n.endFreq) {
+    osc.frequency.exponentialRampToValueAtTime(n.endFreq, start + Math.min(0.06, n.dur));
+  }
+
+  // Soft harmonic shimmer for trendy glassy/marimba warmth
+  harm.type = 'triangle';
+  harm.frequency.setValueAtTime(n.freq * 2, start);
+  harmGain.gain.setValueAtTime(0.16, start);
+
+  filter.type = 'lowpass';
+  filter.frequency.setValueAtTime(n.cutoff ?? 2800, start);
+  filter.Q.setValueAtTime(0.8, start);
+
+  env.gain.setValueAtTime(0.0001, start);
+  env.gain.linearRampToValueAtTime(n.gain, start + 0.012);
+  env.gain.exponentialRampToValueAtTime(0.0001, start + n.dur);
+
+  osc.connect(filter);
+  harm.connect(harmGain);
+  harmGain.connect(filter);
+  filter.connect(env);
+  env.connect(ctx.destination);
+
+  osc.start(start);
+  harm.start(start);
+  osc.stop(start + n.dur + 0.03);
+  harm.stop(start + n.dur + 0.03);
+}
+
+const SOUND_SCENES: Record<'tap' | 'success' | 'notify' | 'warning' | 'danger', GlassNote[]> = {
+  // Subtle crisp UI glass tick
+  tap: [
+    { freq: 640, endFreq: 520, delay: 0, dur: 0.045, gain: 0.032, cutoff: 2400 },
+  ],
+  // Trendy airy major-9th ascending chime (modern SaaS/fintech feel)
   success: [
-    { freq: 523.25, dur: 0.09, delay: 0, type: 'triangle', gain: 0.075 },
-    { freq: 659.25, dur: 0.14, delay: 0.08, type: 'triangle', gain: 0.075 },
+    { freq: 523.25, delay: 0, dur: 0.24, gain: 0.062, cutoff: 3200 },       // C5
+    { freq: 659.25, delay: 0.065, dur: 0.26, gain: 0.058, cutoff: 3400 },   // E5
+    { freq: 783.99, delay: 0.13, dur: 0.34, gain: 0.056, cutoff: 3800 },    // G5
+    { freq: 1174.66, delay: 0.19, dur: 0.42, gain: 0.038, cutoff: 4200 },   // D6 shimmer
   ],
+  // Smooth two-note droplet bell (presence / chat reply)
   notify: [
-    { freq: 587.33, dur: 0.08, delay: 0, type: 'sine', gain: 0.06 },
-    { freq: 783.99, dur: 0.11, delay: 0.07, type: 'sine', gain: 0.05 },
+    { freq: 587.33, endFreq: 659.25, delay: 0, dur: 0.18, gain: 0.055, cutoff: 2900 },
+    { freq: 987.77, delay: 0.075, dur: 0.3, gain: 0.045, cutoff: 3400 },
   ],
+  // Warm muted amber double-pulse (gentle caution, never harsh)
   warning: [
-    { freq: 440, dur: 0.1, delay: 0, type: 'triangle', gain: 0.07 },
-    { freq: 392, dur: 0.13, delay: 0.11, type: 'triangle', gain: 0.07 },
+    { freq: 466.16, delay: 0, dur: 0.16, gain: 0.062, type: 'triangle', cutoff: 1700 },    // Bb4
+    { freq: 392.0, delay: 0.115, dur: 0.24, gain: 0.056, type: 'triangle', cutoff: 1500 }, // G4
   ],
+  // Sleek deep velvet thud-chime (serious/delete alarm without grating buzz)
   danger: [
-    { freq: 311.13, dur: 0.11, delay: 0, type: 'sawtooth', gain: 0.055 },
-    { freq: 246.94, dur: 0.16, delay: 0.12, type: 'sawtooth', gain: 0.055 },
+    { freq: 293.66, endFreq: 246.94, delay: 0, dur: 0.19, gain: 0.078, type: 'triangle', cutoff: 950 },
+    { freq: 220.0, endFreq: 174.61, delay: 0.15, dur: 0.32, gain: 0.075, type: 'triangle', cutoff: 820 },
   ],
 };
 
-export function playSound(kind: keyof typeof PATTERNS): void {
+export function playSound(kind: keyof typeof SOUND_SCENES): void {
   if (!isSoundEnabled()) return;
   try {
     const ctx = getCtx();
     if (!ctx) return;
     const now = ctx.currentTime;
-    for (const step of PATTERNS[kind]) {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = step.type || 'sine';
-      osc.frequency.setValueAtTime(step.freq, now + step.delay);
-      const peak = step.gain ?? 0.06;
-      gain.gain.setValueAtTime(0.0001, now + step.delay);
-      gain.gain.exponentialRampToValueAtTime(peak, now + step.delay + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + step.delay + step.dur);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now + step.delay);
-      osc.stop(now + step.delay + step.dur + 0.02);
+    for (const note of SOUND_SCENES[kind]) {
+      playGlassNote(ctx, now, note);
     }
   } catch {
-    // silently ignore autoplay or unsupported audio contexts
+    // silently ignore autoplay restrictions or unsupported devices
   }
 }

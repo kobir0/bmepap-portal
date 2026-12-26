@@ -25,6 +25,7 @@ export interface SheetsResponse {
   elapsedMs?: number;
   reply?: string;
   thoughtSummary?: string;
+  inScope?: boolean;
   suggestions?: string[];
   error?: string;
 }

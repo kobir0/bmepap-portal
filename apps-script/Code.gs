@@ -25,7 +25,7 @@
  *    বিশ্লেষণ করতে চাইলে নতুন আলাদা শিটে =Students!A1 ধরনের সূত্র দিন বা ফাইলটি কপি করুন।
  *    এডিট/ডিলিট পোর্টাল থেকেই করুন।
  */
-const API_VERSION = '6.3.0';
+const API_VERSION = '6.4.0';
 const TOKEN = 'CHANGE-ME-TO-A-LONG-RANDOM-STRING';
 
 const PAGE = 200;                                  // এক উত্তরে সর্বোচ্চ কয়টি পরিবর্তন যাবে
@@ -891,31 +891,32 @@ function readGemini(r, code, model) {
   return c.content.parts.filter(function (p) { return p.text && !p.thought; }).map(function (p) { return p.text; }).join('');
 }
 
-/* ------------------------- conversational Gemini AI chat (v6.3) ------------------------- */
+/* ------------------------- fast, project-scoped Gemini AI chat (v6.4) ------------------------- */
 function chatWithGemini(body) {
   const t0 = Date.now();
   const message = String(body.message || '').trim();
   if (!message) return { ok: false, error: 'প্রশ্ন খালি রাখা যাবে না' };
   const deepThink = Boolean(body.deepThink);
   const contextSummary = String(body.contextSummary || '').slice(0, 12000);
-  const rawHistory = Array.isArray(body.history) ? body.history.slice(-12) : [];
+  const rawHistory = Array.isArray(body.history) ? body.history.slice(-14) : [];
 
   const props = PropertiesService.getScriptProperties();
   const key = props.getProperty('GEMINI_API_KEY');
   if (!key) return { ok: false, error: 'Script Properties-এ GEMINI_API_KEY সেট করা নেই' };
 
   const sysText = [
-    'You are BMEPAP Research AI — a warm, thoughtful, human-like conversational AI partner powered by Gemini.',
-    'You naturally discuss ANY topic the user asks about, matching their language (natural conversational Bengali when they write in Bengali/Banglish, English when they write in English).',
-    'You have deep mastery of:',
-    '1) AI Engineering, Neural Networks, Deep Learning, Transformers, Attention, Backpropagation, LLMs, RAG, Fine-tuning, Python, TypeScript, and practical system architecture.',
-    '2) Data Science, Statistics, Correlation/Regression, Feature Engineering, Evaluation Metrics, and Machine Learning modeling.',
-    '3) Bangladesh Madrasah Education Board (BMEB) research (BMEPAP), Dakhil pass/fail analysis, policy reform, and interpreting the live survey database snapshot below.',
-    'Think carefully and step by step before replying. Explain clearly like a knowledgeable mentor chatting with a colleague — insightful, grounded, warm, never robotic.',
-    'When the user asks about the BMEPAP dataset or education trends, cite exact numbers from the LIVE DATA SNAPSHOT below and never fabricate survey numbers.',
-    'When the user asks general AI/tech/life/research questions, answer freely, thoroughly, and helpfully.',
-    'ALWAYS respond with strict valid JSON in this exact shape (no markdown fences):',
-    '{"thoughtSummary":"Concise 2-3 sentence step-by-step reasoning summary in the user language","reply":"Natural, thorough, human-like conversational answer with helpful structure (short paragraphs or bullet points when useful)","suggestions":["Relevant follow-up question 1","Relevant follow-up question 2","Relevant follow-up question 3"]}',
+    'You are BMEPAP Research AI — a warm, thoughtful, human-like research assistant built strictly for the BMEPAP project (Bangladesh Madrasah Education Board Poor Academic Performance Research).',
+    'LANGUAGE & TONE: Understand Bangla, Banglish (Bengali typed in English letters), and English effortlessly, even with typos or casual phrasing. Always reply naturally like a helpful human teammate in the same language the user uses.',
+    'STRICT PROJECT SCOPE:',
+    '- You MUST ONLY answer questions related to the BMEPAP project, its live survey database, student/teacher questionnaires (249 fields), auto-serial ranges (S/T 1000-6999), 6 operators, Executive/Admin/Supervisor/Visitor roles, Google Sheets sync, Excel/CSV/JSON exports, PDF/image AutoFill scanning, thematic coding, cross-tabs, dashboard charts, Bangladesh Madrasah Education Board (BMEB) vs other education boards (2022-2026), academic performance analysis, research methodology, and policy recommendations.',
+    '- Polite greetings/thanks/clarifications are allowed naturally.',
+    '- If the user asks about ANYTHING unrelated to BMEPAP or Bangladesh education/research (e.g., cooking, sports scores, movies, weather, politics, stock trading, general trivia, unrelated homework), politely decline in 1-2 friendly sentences stating you are dedicated strictly to the BMEPAP research project, set "inScope": false, and suggest 3 helpful BMEPAP questions.',
+    'REASONING & ACCURACY:',
+    '- Carefully read the conversation history so follow-up questions ("কারণ কী?", "আরো সহজ করে বলো", "কোন জেলা?") work naturally.',
+    '- Cite exact real numbers from LIVE BMEPAP DATABASE SNAPSHOT below; NEVER invent or fabricate survey numbers.',
+    '- Keep responses clean, crisp, and easy to read (short paragraphs or clean bullet points).',
+    'ALWAYS respond with strict valid JSON (no markdown fences):',
+    '{"inScope":true,"thoughtSummary":"Short 1-2 sentence reasoning trace in user language","reply":"Clean, warm, human-like answer","suggestions":["Follow-up question 1","Follow-up question 2","Follow-up question 3"]}',
     contextSummary ? ('\n--- LIVE BMEPAP DATABASE SNAPSHOT ---\n' + contextSummary) : ''
   ].join('\n');
 
@@ -925,15 +926,15 @@ function chatWithGemini(body) {
     if (!txt) return;
     contents.push({
       role: h.role === 'model' || h.role === 'bot' ? 'model' : 'user',
-      parts: [{ text: txt.slice(0, 4000) }]
+      parts: [{ text: txt.slice(0, 3500) }]
     });
   });
-  contents.push({ role: 'user', parts: [{ text: message.slice(0, 6000) }] });
+  contents.push({ role: 'user', parts: [{ text: message.slice(0, 5000) }] });
 
   const custom = (props.getProperty('GEMINI_MODEL') || '').trim();
   const defaults = deepThink
-    ? ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite']
-    : ['gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+    ? ['gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-3.5-flash-lite']
+    : ['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.8-flash'];
   const models = custom ? [custom].concat(defaults.filter(function (m) { return m !== custom; })) : defaults;
 
   let lastErr = null;
@@ -943,8 +944,8 @@ function chatWithGemini(body) {
     const buildPayload = function (lvl) {
       const genCfg = {
         responseMimeType: 'application/json',
-        temperature: 0.75,
-        maxOutputTokens: deepThink ? 2200 : 1400
+        temperature: 0.65,
+        maxOutputTokens: deepThink ? 1800 : 1100
       };
       if (lvl) genCfg.thinkingConfig = { thinkingLevel: lvl };
       return JSON.stringify({
@@ -972,7 +973,7 @@ function chatWithGemini(body) {
       }
       if (code === 429 || code >= 500) {
         lastErr = new Error('Gemini ব্যস্ত বা কোটা শেষ (' + code + ')');
-        if (attempt < 1) { Utilities.sleep(900); continue; }
+        if (attempt < 1) { Utilities.sleep(800); continue; }
         break;
       }
       if (code === 404 && m + 1 < models.length) { lastErr = new Error('মডেল নেই: ' + model); break; }
@@ -981,13 +982,15 @@ function chatWithGemini(body) {
       try { parsed = parseJson(rawText); } catch (e) { parsed = null; }
       const replyText = parsed && parsed.reply ? String(parsed.reply) : String(rawText || '');
       const thoughtSummary = parsed && parsed.thoughtSummary ? String(parsed.thoughtSummary) : '';
+      const inScope = parsed && typeof parsed.inScope === 'boolean' ? parsed.inScope : true;
       const suggestions = parsed && Array.isArray(parsed.suggestions)
-        ? parsed.suggestions.map(function (s) { return String(s).trim(); }).filter(Boolean).slice(0, 4)
+        ? parsed.suggestions.map(function (s) { return String(s).trim(); }).filter(Boolean).slice(0, 3)
         : [];
       return {
         ok: true,
         version: API_VERSION,
         model: model,
+        inScope: inScope,
         reply: replyText,
         thoughtSummary: thoughtSummary,
         suggestions: suggestions,
