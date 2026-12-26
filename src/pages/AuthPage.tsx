@@ -4,7 +4,6 @@ import { motion } from 'framer-motion';
 import { ArrowLeft, ArrowRight, GraduationCap, KeyRound, Mail, Moon, Sun, User as UserIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAppStore } from '../store/useAppStore';
-import { TEAM } from '../data/constants';
 import { haptics } from '../services/haptics';
 
 export function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
@@ -20,15 +19,13 @@ export function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [requestedRole, setRequestedRole] = useState<'operator' | 'visitor'>('visitor');
-  const [operatorKey, setOperatorKey] = useState<string>(TEAM[1]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
   const routeForRole = (role: string) => {
     if (from && !from.startsWith('/auth')) return from;
-    if (role === 'executive' || role === 'admin') return '/admin/overview';
-    if (role === 'supervisor' || role === 'operator') return '/app/dashboard';
+    if (role === 'executive' || role === 'supervisor' || role === 'admin') return '/admin/overview';
+    if (role === 'operator') return '/app/dashboard';
     return '/visitor';
   };
 
@@ -38,20 +35,15 @@ export function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
     setBusy(true);
     try {
       if (isSignup) {
-        const res = await signUp({ name, email, password, requestedRole, operatorKey });
+        const res = await signUp({ name, email, password, requestedRole: 'visitor' });
         if (!res.ok) {
           haptics.warning();
           setError(res.error || 'Could not create account.');
           return;
         }
         haptics.success();
-        if (res.pending) {
-          toast.success('Account request submitted. Waiting for Admin approval.');
-          navigate('/auth/signin');
-          return;
-        }
-        toast.success(`Welcome, ${res.user?.name}!`);
-        navigate(routeForRole(res.user?.role || 'visitor'));
+        toast.success(`Welcome, ${res.user?.name}! Basic Visitor view enabled.`);
+        navigate('/visitor');
       } else {
         const res = await signIn(email, password);
         if (!res.ok) {
@@ -162,35 +154,9 @@ export function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
             </div>
 
             {isSignup && (
-              <>
-                <div>
-                  <label className="field-label">Account Role</label>
-                  <div className="choice-grid">
-                    <button
-                      type="button"
-                      className={`choice-pill ${requestedRole === 'visitor' ? 'active' : ''}`}
-                      onClick={() => setRequestedRole('visitor')}
-                    >
-                      Visitor
-                    </button>
-                    <button
-                      type="button"
-                      className={`choice-pill ${requestedRole === 'operator' ? 'active' : ''}`}
-                      onClick={() => setRequestedRole('operator')}
-                    >
-                      Operator
-                    </button>
-                  </div>
-                </div>
-                {requestedRole === 'operator' && (
-                  <div>
-                    <label className="field-label" htmlFor="auth-opkey">Operator Profile</label>
-                    <select id="auth-opkey" className="select" value={operatorKey} onChange={(e) => setOperatorKey(e.target.value)}>
-                      {TEAM.map((m) => <option key={m} value={m}>{m}</option>)}
-                    </select>
-                  </div>
-                )}
-              </>
+              <div className="xs muted" style={{ background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 10, padding: '8px 12px', textAlign: 'center' }}>
+                New accounts start with <strong>Visitor (Basic Read-Only)</strong> access. No personal data is shown.
+              </div>
             )}
 
             {error && (

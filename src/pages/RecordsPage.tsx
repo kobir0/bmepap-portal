@@ -26,6 +26,7 @@ import {
   parseExcelOrCSVFile,
 } from '../services/exportService';
 import { db, logAudit } from '../services/db';
+import { canExportOrImportData } from '../services/permissions';
 import { TEAM, toBnNum } from '../data/constants';
 import { haptics } from '../services/haptics';
 
@@ -35,7 +36,9 @@ export function RecordsPage() {
   const deleteRecord = useAppStore((s) => s.deleteRecord);
   const canEditRecord = useAppStore((s) => s.canEditRecord);
   const refreshRecords = useAppStore((s) => s.refreshRecords);
+  const refreshAudit = useAppStore((s) => s.refreshAudit);
   const syncing = useAppStore((s) => s.syncing);
+  const canExport = canExportOrImportData(session?.role);
   const { isConfigured, fullSync, pushBatchRecords, deleteRemoteRecord } = useSheetSync();
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -48,7 +51,11 @@ export function RecordsPage() {
   const [deleteTarget, setDeleteTarget] = useState<SurveyRecord | null>(null);
   const [importing, setImporting] = useState(false);
 
-  const safeExport = (format: 'xlsx' | 'csv' | 'combined' | 'json') => {
+  const safeExport = async (format: 'xlsx' | 'csv' | 'combined' | 'json') => {
+    if (!canExport) {
+      toast.error('ডাটা এক্সপোর্ট করার অনুমতি আপনার রোলে নেই।');
+      return;
+    }
     const realTab = records.filter((r) => r.type === tab && !r.isDemo);
     const realAll = records.filter((r) => !r.isDemo);
     const excludeDemo = format === 'combined' || format === 'json' ? realAll.length > 0 : realTab.length > 0;
@@ -59,6 +66,10 @@ export function RecordsPage() {
     else if (format === 'csv') exportRecordsCSV(tab, records, excludeDemo);
     else if (format === 'json') exportJSONBackup(excludeDemo ? realAll : records);
     else exportCombinedXLSX(records, excludeDemo);
+    if (session) {
+      await logAudit({ id: session.id, name: session.name, role: session.role }, 'DATA_EXPORT', `${format.toUpperCase()} এক্সপোর্ট (${tab}, excludeDemo=${excludeDemo})।`);
+      await refreshAudit();
+    }
     haptics.success();
   };
 
@@ -229,22 +240,26 @@ export function RecordsPage() {
               {TEAM.map((m) => <option key={m} value={m}>{m}</option>)}
             </select>
 
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => safeExport('xlsx')}>
-              <Download size={14} /> Excel (.xlsx)
-            </button>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => safeExport('combined')}>
-              <Layers size={14} /> সমন্বিত Excel
-            </button>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => safeExport('csv')}>
-              <Download size={14} /> CSV
-            </button>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => safeExport('json')}>
-              <Download size={14} /> JSON
-            </button>
-            <label className="btn btn-accent btn-sm" style={{ cursor: 'pointer' }}>
-              <UploadCloud size={14} /> {importing ? 'ইমপোর্ট হচ্ছে…' : 'Excel ইমপোর্ট'}
-              <input type="file" accept=".xlsx,.xls,.csv" hidden disabled={importing} onChange={handleImport} />
-            </label>
+            {canExport && (
+              <>
+                <button type="button" className="btn btn-primary btn-sm" onClick={() => safeExport('xlsx')}>
+                  <Download size={14} /> Excel (.xlsx)
+                </button>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => safeExport('combined')}>
+                  <Layers size={14} /> সমন্বিত Excel
+                </button>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => safeExport('csv')}>
+                  <Download size={14} /> CSV
+                </button>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => safeExport('json')}>
+                  <Download size={14} /> JSON
+                </button>
+                <label className="btn btn-accent btn-sm" style={{ cursor: 'pointer' }}>
+                  <UploadCloud size={14} /> {importing ? 'ইমপোর্ট হচ্ছে…' : 'Excel ইমপোর্ট'}
+                  <input type="file" accept=".xlsx,.xls,.csv" hidden disabled={importing} onChange={handleImport} />
+                </label>
+              </>
+            )}
             <button type="button" className="btn btn-ghost btn-sm" disabled={syncing} onClick={() => (isConfigured ? fullSync(false) : navigate('/app/sync'))}>
               <RefreshCw size={14} /> {isConfigured ? 'সিঙ্ক' : 'Sheet সংযোগ'}
             </button>

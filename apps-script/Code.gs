@@ -1,5 +1,10 @@
 /**
- * BMEPAP — Google Sheet real-time sync, update, presence, scan & AI chat API (v6.4.0)
+ * BMEPAP — Google Sheet real-time sync, update, presence, scan & AI chat API (v6.5.0)
+ * ---------------------------------------------------------------------------
+ * সিকিউরিটি (ঐচ্ছিক কিন্তু প্রস্তাবিত — Script Properties):
+ *  - API_TOKEN          : কোডে TOKEN না রেখে এখানে বসালে বেশি নিরাপদ (না থাকলে নিচের TOKEN ব্যবহার হবে)।
+ *  - ADMIN_DELETE_TOKEN : আলাদা ডিলিট টোকেন (সেট করলে শুধু এই টোকেনেই delete অনুমোদিত হবে)।
+ *  - Rate Limit         : প্রতি মিনিটে scan/chat সর্বোচ্চ ২০, অন্যান্য action সর্বোচ্চ ৬০ রিকোয়েস্ট।
  * ---------------------------------------------------------------------------
  * সেটআপ (একবারই):
  *  1) একটি নতুন Google Sheet খুলুন → Extensions → Apps Script → এই পুরো ফাইল পেস্ট করুন।
@@ -25,7 +30,7 @@
  *    বিশ্লেষণ করতে চাইলে নতুন আলাদা শিটে =Students!A1 ধরনের সূত্র দিন বা ফাইলটি কপি করুন।
  *    এডিট/ডিলিট পোর্টাল থেকেই করুন।
  */
-const API_VERSION = '6.4.0';
+const API_VERSION = '6.5.0';
 const TOKEN = 'CHANGE-ME-TO-A-LONG-RANDOM-STRING';
 
 const PAGE = 200;                                  // এক উত্তরে সর্বোচ্চ কয়টি পরিবর্তন যাবে
@@ -120,10 +125,50 @@ function doGet() {
   return ContentService.createTextOutput('BMEPAP sync endpoint is running. Version ' + API_VERSION + ' (data v' + getVer() + ')').setMimeType(ContentService.MimeType.TEXT);
 }
 
+function getApiToken_() {
+  const fromProp = (PropertiesService.getScriptProperties().getProperty('API_TOKEN') || '').trim();
+  return fromProp || TOKEN;
+}
+
+function getDeleteToken_() {
+  const fromProp = (PropertiesService.getScriptProperties().getProperty('ADMIN_DELETE_TOKEN') || '').trim();
+  return fromProp || getApiToken_();
+}
+
+function safeEq_(a, b) {
+  const sa = String(a || '');
+  const sb = String(b || '');
+  if (!sa || !sb || sa.length !== sb.length) return false;
+  let diff = 0;
+  for (let i = 0; i < sa.length; i++) diff |= sa.charCodeAt(i) ^ sb.charCodeAt(i);
+  return diff === 0;
+}
+
+function checkRateLimit_(bucket, maxPerMin) {
+  const cache = CacheService.getScriptCache();
+  const minKey = 'rl_' + bucket + '_' + Math.floor(Date.now() / 60000);
+  const count = Number(cache.get(minKey) || 0) + 1;
+  cache.put(minKey, String(count), 70);
+  return count <= maxPerMin;
+}
+
 function doPost(e) {
   let body;
   try { body = JSON.parse(e.postData.contents); } catch (err) { return out({ ok: false, error: 'ভুল অনুরোধ' }); }
-  if (!body || body.token !== TOKEN) return out({ ok: false, error: 'টোকেন মেলেনি' });
+  if (!body || !safeEq_(body.token, getApiToken_())) return out({ ok: false, error: 'টোকেন মেলেনি' });
+
+  const action = String(body.action || 'legacy');
+  const limit = action === 'scan' || action === 'chat' ? 20 : 60;
+  if (!checkRateLimit_(action, limit)) {
+    return out({ ok: false, error: 'অতিরিক্ত অনুরোধ — ১ মিনিট পর আবার চেষ্টা করুন' });
+  }
+
+  // Optional separate ADMIN_DELETE_TOKEN for delete operations (if configured in Script Properties)
+  const hasDeleteOps = Array.isArray(body.ops) && body.ops.some(op => op && op.op === 'delete');
+  if (hasDeleteOps && !safeEq_(body.deleteToken || body.token, getDeleteToken_())) {
+    return out({ ok: false, error: 'ডিলিট করার জন্য সঠিক ADMIN_DELETE_TOKEN প্রয়োজন' });
+  }
+
   try {
     if (body.action === 'ping') return out(ping(body));
     if (body.action === 'presence') return out(handlePresence(body));

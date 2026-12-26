@@ -247,7 +247,7 @@ export function SurveyFormPage({ kind }: { kind: SurveyKind }) {
               <label className="field-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <UserCheck size={14} style={{ color: 'var(--primary)' }} /> ডাটা এন্ট্রি অপারেটর (প্রোফাইল থেকে অটো)
               </label>
-              {(session?.role === 'executive' || session?.role === 'admin') && !editingRecord ? (
+              {(session?.role === 'executive' || session?.role === 'supervisor' || session?.role === 'admin') && !editingRecord ? (
                 <select
                   className="select"
                   value={activeMember}

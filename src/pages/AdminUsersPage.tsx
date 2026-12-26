@@ -73,7 +73,7 @@ export function AdminUsersPage() {
       <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
         <form onSubmit={createUser} className="surface" style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 12 }}>
           <h2 className="heading-sm" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <UserPlus size={16} style={{ color: 'var(--primary)' }} /> নতুন অ্যাকাউন্ট তৈরি (Admin)
+            <UserPlus size={16} style={{ color: 'var(--primary)' }} /> নতুন অ্যাকাউন্ট তৈরি (Executive / Supervisor)
           </h2>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10 }}>
             <input className="input" placeholder="পূর্ণ নাম" required value={newName} onChange={(e) => setNewName(e.target.value)} />

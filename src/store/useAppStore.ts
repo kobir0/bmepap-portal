@@ -11,7 +11,9 @@ import type {
 } from '../types';
 import { db, ensureSeedUsers, logAudit } from '../services/db';
 import { generateId, hashPassword, verifyPassword } from '../services/crypto';
-import { DEFAULT_TEAM_TARGET, fixMember, normCode, SERIAL_RANGES, serialPrefixOf, TEAM } from '../data/constants';
+import { clearLoginFailures, formatRemainingMinutes, getLoginLockout, recordFailedLogin } from '../services/authSecurity';
+import { canEditSyncCredentials, isAdminPanelRole } from '../services/permissions';
+import { DEFAULT_TEAM_TARGET, fixMember, normCode, SERIAL_RANGES, serialPrefixOf } from '../data/constants';
 import { generateDemoDataset } from '../data/demoGenerator';
 
 const LS_SESSION = 'bmepap_react_session_v1';
@@ -166,13 +168,34 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   signIn: async (email, password) => {
     const cleanEmail = email.trim().toLowerCase();
+    const lock = getLoginLockout(cleanEmail);
+    if (lock.locked) {
+      return { ok: false, error: `অনেকবার ভুল পাসওয়ার্ড দিয়েছেন। নিরাপত্তার জন্য ${formatRemainingMinutes(lock.remainingMs)} পর আবার চেষ্টা করুন।` };
+    }
     const u = await db.users.where('email').equals(cleanEmail).first();
-    if (!u) return { ok: false, error: 'এই ইমেইলে কোনো অ্যাকাউন্ট পাওয়া যায়নি।' };
-    if (u.status === 'pending') return { ok: false, error: 'আপনার অ্যাকাউন্ট এখনো Admin অনুমোদনের অপেক্ষায় আছে।' };
-    if (u.status === 'suspended') return { ok: false, error: 'এই অ্যাকাউন্টটি স্থগিত করা হয়েছে। Admin-এর সাথে যোগাযোগ করুন।' };
+    if (!u) {
+      const f = recordFailedLogin(cleanEmail);
+      return {
+        ok: false,
+        error: f.locked
+          ? `টানা ৫ বার ভুল চেষ্টায় ১৫ মিনিটের জন্য লক করা হয়েছে।`
+          : `ইমেইল বা পাসওয়ার্ড সঠিক নয় (বাকি চেষ্টা: ${f.remainingAttempts})।`,
+      };
+    }
+    if (u.status === 'pending') return { ok: false, error: 'আপনার অ্যাকাউন্ট এখনো অনুমোদনের অপেক্ষায় আছে।' };
+    if (u.status === 'suspended') return { ok: false, error: 'এই অ্যাকাউন্টটি স্থগিত করা হয়েছে। Executive/Supervisor-এর সাথে যোগাযোগ করুন।' };
     const valid = await verifyPassword(password, u.passwordHash, u.passwordSalt);
-    if (!valid) return { ok: false, error: 'পাসওয়ার্ড সঠিক নয়।' };
+    if (!valid) {
+      const f = recordFailedLogin(cleanEmail);
+      return {
+        ok: false,
+        error: f.locked
+          ? `টানা ৫ বার ভুল পাসওয়ার্ডে ১৫ মিনিটের জন্য অ্যাকাউন্ট লক করা হয়েছে।`
+          : `পাসওয়ার্ড সঠিক নয় (বাকি চেষ্টা: ${f.remainingAttempts})।`,
+      };
+    }
 
+    clearLoginFailures(cleanEmail);
     const now = new Date().toISOString();
     u.lastLoginAt = now;
     await db.users.put(u);
@@ -183,7 +206,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     return { ok: true, user: pub };
   },
 
-  signUp: async ({ name, email, password, requestedRole, operatorKey }) => {
+  signUp: async ({ name, email, password }) => {
     const cleanName = name.trim();
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanName || cleanName.length < 2) return { ok: false, error: 'সঠিক নাম লিখুন।' };
@@ -192,31 +215,27 @@ export const useAppStore = create<AppState>((set, get) => ({
     const exists = await db.users.where('email').equals(cleanEmail).first();
     if (exists) return { ok: false, error: 'এই ইমেইল দিয়ে আগেই অ্যাকাউন্ট খোলা আছে।' };
 
+    // All self-registered accounts strictly start as basic read-only Visitor (zero personal data)
     const { hash, salt } = await hashPassword(password);
-    const isOpRequest = requestedRole === 'operator';
     const userObj = {
       id: generateId('usr'),
       name: cleanName,
       email: cleanEmail,
-      role: requestedRole,
-      status: isOpRequest ? ('pending' as const) : ('active' as const),
-      operatorKey: isOpRequest && operatorKey && (TEAM as readonly string[]).includes(operatorKey) ? operatorKey : undefined,
+      role: 'visitor' as const,
+      status: 'active' as const,
+      operatorKey: undefined,
       passwordHash: hash,
       passwordSalt: salt,
-      avatarColor: isOpRequest ? '#d4a259' : '#528098',
+      avatarColor: '#528098',
       createdAt: new Date().toISOString(),
     };
     await db.users.put(userObj);
     await logAudit(
-      { id: userObj.id, name: cleanName, role: requestedRole },
+      { id: userObj.id, name: cleanName, role: 'visitor' },
       'SIGN_UP',
-      isOpRequest ? `নতুন Operator অ্যাকাউন্ট অনুরোধ (${cleanEmail}) — অনুমোদন বাকি।` : `নতুন Visitor অ্যাকাউন্ট তৈরি (${cleanEmail})।`
+      `নতুন ডিফল্ট Visitor অ্যাকাউন্ট তৈরি (${cleanEmail})।`
     );
     const audit = await db.audit.orderBy('at').reverse().limit(120).toArray();
-    if (isOpRequest) {
-      set({ audit });
-      return { ok: true, pending: true };
-    }
     const pub = toPublicUser(userObj);
     try { localStorage.setItem(LS_SESSION, userObj.id); } catch { /* ignore */ }
     set({ session: pub, audit });
@@ -337,12 +356,12 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   updateSyncConfig: (partial) => {
     const s = get().session;
-    const isExec = s?.role === 'executive';
+    const canEditSync = canEditSyncCredentials(s?.role);
     const cur = get().syncConfig;
-    const safePartial: Partial<SyncConfig> = isExec
+    const safePartial: Partial<SyncConfig> = canEditSync
       ? partial
       : {
-          // Non-executives can only update runtime sync cursor/timestamp/version — URL, TOKEN & autoSync stay locked!
+          // Admin / Operator can only update runtime sync cursor/timestamp/version — URL, TOKEN & autoSync stay locked!
           ...(partial.cursor !== undefined ? { cursor: partial.cursor } : {}),
           ...(partial.lastSyncAt !== undefined ? { lastSyncAt: partial.lastSyncAt } : {}),
           ...(partial.lastVersion !== undefined ? { lastVersion: partial.lastVersion } : {}),
@@ -352,7 +371,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       ...safePartial,
       gsheetUrl: safePartial.gsheetUrl ?? (cur.gsheetUrl || ENV_GSHEET_URL),
       gsheetToken: safePartial.gsheetToken ?? (cur.gsheetToken || ENV_GSHEET_TOKEN),
-      autoSync: isExec && safePartial.autoSync !== undefined ? safePartial.autoSync : s?.role === 'admin' ? true : cur.autoSync,
+      autoSync: canEditSync && safePartial.autoSync !== undefined ? safePartial.autoSync : s?.role === 'admin' ? true : cur.autoSync,
     };
     try { localStorage.setItem(LS_SYNC, JSON.stringify(next)); } catch { /* ignore */ }
     set({ syncConfig: next });
@@ -428,7 +447,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   canEditRecord: (rec) => {
     const s = get().session;
     if (!s) return false;
-    if (s.role === 'executive' || s.role === 'admin') return true;
+    if (isAdminPanelRole(s.role)) return true;
     if (s.role === 'operator') {
       if (rec.isDemo) return false;
       return rec.createdByUserId === s.id || (!!s.operatorKey && rec.collectorMember === s.operatorKey);

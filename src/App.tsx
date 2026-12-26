@@ -55,23 +55,23 @@ export default function App() {
           <Route path="/auth/signup" element={<AuthPage mode="signup" />} />
 
           {/* Protected Workspace routes */}
-          <Route path="/app/dashboard" element={<ProtectedRoute allow={['executive', 'admin', 'supervisor', 'operator']}><DashboardPage /></ProtectedRoute>} />
-          <Route path="/app/forms/student" element={<ProtectedRoute allow={['executive', 'admin', 'operator']}><SurveyFormPage key="student" kind="student" /></ProtectedRoute>} />
-          <Route path="/app/forms/teacher" element={<ProtectedRoute allow={['executive', 'admin', 'operator']}><SurveyFormPage key="teacher" kind="teacher" /></ProtectedRoute>} />
-          <Route path="/app/records" element={<ProtectedRoute allow={['executive', 'admin', 'supervisor', 'operator']}><RecordsPage /></ProtectedRoute>} />
-          <Route path="/app/sync" element={<ProtectedRoute allow={['executive', 'admin', 'supervisor', 'operator']}><SyncHubPage /></ProtectedRoute>} />
-          <Route path="/app/analytics" element={<ProtectedRoute allow={['executive', 'admin', 'supervisor', 'operator']}><AnalyticsPage /></ProtectedRoute>} />
-          <Route path="/app/crosstab" element={<ProtectedRoute allow={['executive', 'admin', 'supervisor', 'operator']}><CrossTabPage /></ProtectedRoute>} />
-          <Route path="/app/thematic" element={<ProtectedRoute allow={['executive', 'admin', 'supervisor', 'operator']}><ThematicPage /></ProtectedRoute>} />
-          <Route path="/app/ai-studio" element={<ProtectedRoute allow={['executive', 'admin', 'supervisor', 'operator']}><AIStudioPage /></ProtectedRoute>} />
-          <Route path="/app/team" element={<ProtectedRoute allow={['executive', 'admin', 'supervisor', 'operator']}><TeamTrackerPage /></ProtectedRoute>} />
-          <Route path="/app/profile" element={<ProtectedRoute allow={['executive', 'admin', 'supervisor', 'operator', 'visitor']}><ProfilePage /></ProtectedRoute>} />
+          <Route path="/app/dashboard" element={<ProtectedRoute allow={['executive', 'supervisor', 'admin', 'operator']}><DashboardPage /></ProtectedRoute>} />
+          <Route path="/app/forms/student" element={<ProtectedRoute allow={['executive', 'supervisor', 'admin', 'operator']}><SurveyFormPage key="student" kind="student" /></ProtectedRoute>} />
+          <Route path="/app/forms/teacher" element={<ProtectedRoute allow={['executive', 'supervisor', 'admin', 'operator']}><SurveyFormPage key="teacher" kind="teacher" /></ProtectedRoute>} />
+          <Route path="/app/records" element={<ProtectedRoute allow={['executive', 'supervisor', 'admin', 'operator']}><RecordsPage /></ProtectedRoute>} />
+          <Route path="/app/sync" element={<ProtectedRoute allow={['executive', 'supervisor', 'admin', 'operator']}><SyncHubPage /></ProtectedRoute>} />
+          <Route path="/app/analytics" element={<ProtectedRoute allow={['executive', 'supervisor', 'admin', 'operator']}><AnalyticsPage /></ProtectedRoute>} />
+          <Route path="/app/crosstab" element={<ProtectedRoute allow={['executive', 'supervisor', 'admin', 'operator']}><CrossTabPage /></ProtectedRoute>} />
+          <Route path="/app/thematic" element={<ProtectedRoute allow={['executive', 'supervisor', 'admin', 'operator']}><ThematicPage /></ProtectedRoute>} />
+          <Route path="/app/ai-studio" element={<ProtectedRoute allow={['executive', 'supervisor', 'admin', 'operator']}><AIStudioPage /></ProtectedRoute>} />
+          <Route path="/app/team" element={<ProtectedRoute allow={['executive', 'supervisor', 'admin', 'operator']}><TeamTrackerPage /></ProtectedRoute>} />
+          <Route path="/app/profile" element={<ProtectedRoute allow={['executive', 'supervisor', 'admin', 'operator', 'visitor']}><ProfilePage /></ProtectedRoute>} />
 
-          {/* Admin & Executive control panel */}
-          <Route path="/admin/overview" element={<ProtectedRoute allow={['executive', 'admin']}><AdminOverviewPage /></ProtectedRoute>} />
-          <Route path="/admin/users" element={<ProtectedRoute allow={['executive', 'admin']}><AdminUsersPage /></ProtectedRoute>} />
+          {/* Admin control panel: Admin cannot manage user access (/admin/users) */}
+          <Route path="/admin/overview" element={<ProtectedRoute allow={['executive', 'supervisor', 'admin']}><AdminOverviewPage /></ProtectedRoute>} />
+          <Route path="/admin/users" element={<ProtectedRoute allow={['executive', 'supervisor']}><AdminUsersPage /></ProtectedRoute>} />
           <Route path="/admin/sync" element={<Navigate to="/app/sync" replace />} />
-          <Route path="/admin/audit" element={<ProtectedRoute allow={['executive', 'admin']}><AdminAuditPage /></ProtectedRoute>} />
+          <Route path="/admin/audit" element={<ProtectedRoute allow={['executive', 'supervisor', 'admin']}><AdminAuditPage /></ProtectedRoute>} />
 
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

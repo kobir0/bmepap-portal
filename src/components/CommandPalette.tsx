@@ -41,15 +41,11 @@ export function CommandPalette() {
 
   const actions = useMemo(() => {
     const items: Array<{ label: string; sub: string; icon: typeof Search; run: () => void }> = [];
-    if (session && (session.role === 'executive' || session.role === 'admin' || session.role === 'supervisor' || session.role === 'operator')) {
+    if (session && session.role !== 'visitor') {
       items.push(
         { label: 'ড্যাশবোর্ড', sub: '/app/dashboard', icon: LayoutDashboard, run: () => navigate('/app/dashboard') },
-        ...(session.role !== 'supervisor'
-          ? [
-              { label: 'শিক্ষার্থী ফরম (৯২ প্রশ্ন)', sub: 'অটো সিরিয়াল S-XXXX', icon: FilePlus2, run: () => navigate('/app/forms/student') },
-              { label: 'শিক্ষক ফরম (পূর্ণাঙ্গ)', sub: 'অটো সিরিয়াল T-XXXX', icon: FilePlus2, run: () => navigate('/app/forms/teacher') },
-            ]
-          : []),
+        { label: 'শিক্ষার্থী ফরম (৯২ প্রশ্ন)', sub: 'অটো সিরিয়াল S-XXXX', icon: FilePlus2, run: () => navigate('/app/forms/student') },
+        { label: 'শিক্ষক ফরম (পূর্ণাঙ্গ)', sub: 'অটো সিরিয়াল T-XXXX', icon: FilePlus2, run: () => navigate('/app/forms/teacher') },
         { label: 'ডাটা টেবিল ও সার্চ হাব', sub: 'TanStack Table', icon: Database, run: () => navigate('/app/records') },
         { label: 'সিঙ্ক ও এক্সেল হাব', sub: 'Google Sheets + .xlsx', icon: Database, run: () => navigate('/app/sync') },
         { label: 'প্রশ্নভিত্তিক বিশ্লেষণ', sub: 'সব ২৪৯টি ফিল্ড', icon: BarChart3, run: () => navigate('/app/analytics') },
@@ -59,10 +55,12 @@ export function CommandPalette() {
         { label: 'টিম ট্র্যাকার ও প্রেজেন্স', sub: '৬ অপারেটর', icon: Users, run: () => navigate('/app/team') }
       );
     }
-    if (session?.role === 'executive' || session?.role === 'admin') {
+    if (session?.role === 'executive' || session?.role === 'supervisor' || session?.role === 'admin') {
       items.push(
         { label: 'Admin ওভারভিউ', sub: 'টার্গেট, হেলথ ও ডেঞ্জার জোন', icon: ShieldCheck, run: () => navigate('/admin/overview') },
-        { label: 'ইউজার ও রোল ম্যানেজমেন্ট', sub: 'RBAC কন্ট্রোল', icon: Users, run: () => navigate('/admin/users') }
+        ...(session.role === 'executive' || session.role === 'supervisor'
+          ? [{ label: 'ইউজার ও রোল ম্যানেজমেন্ট', sub: 'RBAC কন্ট্রোল', icon: Users, run: () => navigate('/admin/users') }]
+          : [])
       );
     }
     items.push({

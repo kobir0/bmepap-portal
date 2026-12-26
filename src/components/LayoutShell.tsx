@@ -28,14 +28,17 @@ import { toast } from 'sonner';
 import { useAppStore } from '../store/useAppStore';
 import { usePresence } from '../hooks/usePresence';
 import { useAutoSheetSync } from '../hooks/useSheetSync';
+import { useIdleLogout } from '../hooks/useIdleLogout';
 import { TEAM, toBnNum } from '../data/constants';
 import { haptics } from '../services/haptics';
+import { canFillSurveyForms, canManageUserAccess, isAdminPanelRole, isWorkspaceRole } from '../services/permissions';
 import { ScrollProgressRail } from './ScrollReveal';
 import { ChatBubble } from './ChatBubble';
 
 export function LayoutShell({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
   usePresence();
   useAutoSheetSync();
+  useIdleLogout();
   const session = useAppStore((s) => s.session);
   const records = useAppStore((s) => s.records);
   const presence = useAppStore((s) => s.presence);
@@ -66,9 +69,10 @@ export function LayoutShell({ title, subtitle, children }: { title: string; subt
   const studentCount = records.filter((r) => r.type === 'student').length;
   const teacherCount = records.filter((r) => r.type === 'teacher').length;
 
-  const isAdminOrExec = session?.role === 'executive' || session?.role === 'admin';
-  const isWorkspaceUser = session?.role === 'executive' || session?.role === 'admin' || session?.role === 'supervisor' || session?.role === 'operator';
-  const canFillForms = session?.role === 'executive' || session?.role === 'admin' || session?.role === 'operator';
+  const isAdminOrExec = isAdminPanelRole(session?.role);
+  const isUserManager = canManageUserAccess(session?.role);
+  const isWorkspaceUser = isWorkspaceRole(session?.role);
+  const canFillForms = canFillSurveyForms(session?.role);
 
   const meLabel = session?.operatorKey || session?.name || 'User';
   const onlineList = presence.length
@@ -174,9 +178,11 @@ export function LayoutShell({ title, subtitle, children }: { title: string; subt
               <NavLink to="/admin/overview" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`} onClick={closeNav}>
                 <Shield size={17} /> Admin ওভারভিউ
               </NavLink>
-              <NavLink to="/admin/users" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`} onClick={closeNav}>
-                <UserCog size={17} /> ইউজার ও RBAC
-              </NavLink>
+              {isUserManager && (
+                <NavLink to="/admin/users" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`} onClick={closeNav}>
+                  <UserCog size={17} /> ইউজার ও RBAC
+                </NavLink>
+              )}
               <NavLink to="/admin/audit" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`} onClick={closeNav}>
                 <Activity size={17} /> অডিট লগ
               </NavLink>

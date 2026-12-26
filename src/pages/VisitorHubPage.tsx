@@ -1,18 +1,23 @@
 import { useMemo } from 'react';
-import { Link } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { ArrowRight, Eye, GraduationCap, Lock, Moon, Sun } from 'lucide-react';
+import { ArrowRight, Eye, GraduationCap, Lock, LogOut, Moon, Sun, UserCheck } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
+import { useIdleLogout } from '../hooks/useIdleLogout';
 import { parseNum, toBnNum } from '../data/constants';
+import { isAdminPanelRole } from '../services/permissions';
 import { ScrollProgressRail, ScrollReveal } from '../components/ScrollReveal';
 
 const COLORS = ['#1f9a82', '#d4a259', '#528098', '#b86b4b', '#7ca37e'];
 
 export function VisitorHubPage() {
+  useIdleLogout();
   const records = useAppStore((s) => s.records);
   const theme = useAppStore((s) => s.theme);
   const toggleTheme = useAppStore((s) => s.toggleTheme);
   const session = useAppStore((s) => s.session);
+  const signOut = useAppStore((s) => s.signOut);
+  const navigate = useNavigate();
 
   // Strictly aggregated anonymous stats ONLY — no individual rows, no instCode, no operator details
   const stats = useMemo(() => {
@@ -49,6 +54,11 @@ export function VisitorHubPage() {
     };
   }, [records]);
 
+  const handleSignOut = async () => {
+    await signOut();
+    navigate('/auth/signin');
+  };
+
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
       <ScrollProgressRail />
@@ -56,25 +66,26 @@ export function VisitorHubPage() {
         <div className="container public-nav-inner">
           <Link to="/" className="brand-mark">
             <span className="brand-emblem"><GraduationCap size={18} /></span>
-            <span>BMEPAP · পাবলিক ভিউ</span>
+            <span>BMEPAP · বেসিক ভিউ</span>
           </Link>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <span className="badge badge-accent"><Eye size={12} /> Read-Only</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <span className="badge badge-accent"><Eye size={12} /> Visitor · Basic</span>
             <button type="button" className="btn-icon" onClick={toggleTheme} aria-label="থিম পরিবর্তন">
               {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
             </button>
-            <Link
-              to={
-                session?.role === 'executive' || session?.role === 'admin'
-                  ? '/admin/overview'
-                  : session?.role === 'supervisor' || session?.role === 'operator'
-                    ? '/app/dashboard'
-                    : '/auth/signin'
-              }
-              className="btn btn-primary btn-sm"
-            >
-              {session && session.role !== 'visitor' ? 'ওয়ার্কস্পেস' : 'সাইন ইন'} <ArrowRight size={14} />
-            </Link>
+            {session?.role === 'visitor' ? (
+              <>
+                <Link to="/app/profile" className="btn btn-ghost btn-sm"><UserCheck size={14} /> প্রোফাইল</Link>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={handleSignOut}><LogOut size={14} /> লগআউট</button>
+              </>
+            ) : (
+              <Link
+                to={isAdminPanelRole(session?.role) ? '/admin/overview' : session?.role === 'operator' ? '/app/dashboard' : '/auth/signin'}
+                className="btn btn-primary btn-sm"
+              >
+                {session ? 'ওয়ার্কস্পেস' : 'সাইন ইন'} <ArrowRight size={14} />
+              </Link>
+            )}
           </div>
         </div>
       </header>
