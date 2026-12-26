@@ -31,6 +31,7 @@ import { useAutoSheetSync } from '../hooks/useSheetSync';
 import { TEAM, toBnNum } from '../data/constants';
 import { haptics } from '../services/haptics';
 import { ScrollProgressRail } from './ScrollReveal';
+import { ChatBubble } from './ChatBubble';
 
 export function LayoutShell({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
   usePresence();
@@ -397,6 +398,7 @@ export function LayoutShell({ title, subtitle, children }: { title: string; subt
           </div>
         </footer>
       </div>
+      <ChatBubble />
     </div>
   );
 }

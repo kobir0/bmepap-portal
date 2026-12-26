@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Moon, RotateCcw, Shield, Sun, Trash2 } from 'lucide-react';
+import { Moon, RotateCcw, Shield, Sun, Trash2, Volume2, VolumeX } from 'lucide-react';
 import { toast } from 'sonner';
 import { LayoutShell } from '../components/LayoutShell';
 import { useAppStore } from '../store/useAppStore';
@@ -8,6 +8,7 @@ import { db, logAudit } from '../services/db';
 import { hashPassword, verifyPassword } from '../services/crypto';
 import { formatSerialRange } from '../data/constants';
 import { haptics } from '../services/haptics';
+import { isSoundEnabled, playSound, setSoundEnabled } from '../services/sound';
 
 export function ProfilePage() {
   const session = useAppStore((s) => s.session);
@@ -19,6 +20,7 @@ export function ProfilePage() {
   const [busy, setBusy] = useState(false);
   const [cacheModalOpen, setCacheModalOpen] = useState(false);
   const [clearingCache, setClearingCache] = useState(false);
+  const [soundOn, setSoundOn] = useState(() => isSoundEnabled());
 
   const changePassword = async (e: FormEvent) => {
     e.preventDefault();
@@ -117,6 +119,26 @@ export function ProfilePage() {
             </div>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => { haptics.tap(); toggleTheme(); }}>
               {theme === 'dark' ? <><Sun size={14} /> লাইট</> : <><Moon size={14} /> ডার্ক</>}
+            </button>
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 10, borderTop: '1px solid var(--border)' }}>
+            <div>
+              <div className="small" style={{ fontWeight: 600 }}>নোটিফিকেশন সাউন্ড</div>
+              <div className="xs muted">{soundOn ? 'সাকসেস, প্রেজেন্স ও অ্যালার্মে সফট সাউন্ড চালু আছে' : 'সাউন্ড বন্ধ (মিউট)'}</div>
+            </div>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => {
+                const next = !soundOn;
+                setSoundOn(next);
+                setSoundEnabled(next);
+                if (next) playSound('notify');
+                toast.info(next ? 'নোটিফিকেশন সাউন্ড চালু হয়েছে' : 'নোটিফিকেশন সাউন্ড বন্ধ হয়েছে');
+              }}
+            >
+              {soundOn ? <><Volume2 size={14} /> চালু</> : <><VolumeX size={14} /> বন্ধ</>}
             </button>
           </div>
 

@@ -46,7 +46,7 @@ export default function App() {
     <MotionConfig reducedMotion="user">
       <BrowserRouter>
         <CommandPalette />
-        <Toaster theme={theme} richColors position="bottom-right" />
+        <Toaster theme={theme} richColors position="top-center" />
         <Routes>
           {/* Public routes */}
           <Route path="/" element={<LandingPage />} />

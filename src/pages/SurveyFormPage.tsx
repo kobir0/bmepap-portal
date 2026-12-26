@@ -36,8 +36,14 @@ export function SurveyFormPage({ kind }: { kind: SurveyKind }) {
   const defaultMember = session?.operatorKey && (TEAM as readonly string[]).includes(session.operatorKey) ? session.operatorKey : TEAM[1];
   const draftKey = `${kind}|${session?.id || 'anon'}`;
 
+  const makeFreshValues = (member: string): Record<string, unknown> => ({
+    collectorMember: member,
+    instCode: 'DM-',
+    date: todayISO(),
+  });
+
   const [values, setValues] = useState<Record<string, unknown>>(() =>
-    editingRecord ? { ...editingRecord } : { collectorMember: defaultMember, date: todayISO() }
+    editingRecord ? { ...editingRecord } : makeFreshValues(defaultMember)
   );
   const [stepId, setStepId] = useState(schema[0].id);
   const [scanOpen, setScanOpen] = useState(false);
@@ -56,7 +62,14 @@ export function SurveyFormPage({ kind }: { kind: SurveyKind }) {
     }
     db.drafts.get(draftKey).then((d) => {
       if (!active) return;
-      if (d?.data) setValues({ collectorMember: defaultMember, date: todayISO(), ...d.data });
+      if (d?.data) {
+        const savedInst = String(d.data.instCode ?? '').trim();
+        setValues({
+          ...makeFreshValues(defaultMember),
+          ...d.data,
+          instCode: savedInst || 'DM-',
+        });
+      }
       setDraftReady(true);
     });
     return () => { active = false; };
@@ -79,6 +92,17 @@ export function SurveyFormPage({ kind }: { kind: SurveyKind }) {
   const curIdx = Math.max(0, schema.findIndex((s) => s.id === stepId));
   const curSec = schema[curIdx];
   const districtOptions = useMemo(() => districtsOf(String(values.division || '')), [values.division]);
+
+  const resetForm = async (memberOverride?: string, notify = false) => {
+    await db.drafts.delete(draftKey);
+    setValues(makeFreshValues(memberOverride || defaultMember));
+    setStepId(schema[0].id);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (notify) {
+      haptics.warning();
+      toast.info('ফরম রিসেট হয়েছে (প্রতিষ্ঠান কোড: DM-)');
+    }
+  };
 
   const setField = (key: string, val: unknown) => {
     if (key === 'formNo') return; // Strictly read-only auto-serial!
@@ -108,7 +132,11 @@ export function SurveyFormPage({ kind }: { kind: SurveyKind }) {
     e.preventDefault();
     if (saving) return;
     if (!activeMember) { haptics.warning(); return toast.error('প্রথমে ডাটা এন্ট্রি অপারেটর নির্বাচন করুন।'); }
-    if (!String(values.instCode || '').trim()) { haptics.warning(); return toast.error('প্রতিষ্ঠান কোড আবশ্যক।'); }
+    const normInst = String(values.instCode || '').trim().toUpperCase();
+    if (!normInst || normInst === 'DM-' || normInst === 'DM') {
+      haptics.warning();
+      return toast.error('প্রতিষ্ঠান কোড সম্পূর্ণ লিখুন (যেমন: DM-101)।');
+    }
     const consentKey = kind === 'student' ? 's_consent' : 't_consent';
     if (values[consentKey] !== 'হ্যাঁ') { haptics.warning(); return toast.error('অংশগ্রহণে সম্মতি "হ্যাঁ" নির্বাচন করুন।'); }
     if (!editingRecord && isExhausted) { haptics.danger(); return toast.error(`${activeMember}-এর সিরিয়াল রেঞ্জ শেষ হয়ে গেছে।`); }
@@ -123,7 +151,7 @@ export function SurveyFormPage({ kind }: { kind: SurveyKind }) {
         id: editingRecord ? editingRecord.id : generateId(kind === 'student' ? 'st' : 'tc'),
         type: kind,
         formNo: finalSerial,
-        instCode: String(cleaned.instCode || '').trim().toUpperCase(),
+        instCode: normInst,
         collectorMember: activeMember,
         isDemo: editingRecord ? Boolean(editingRecord.isDemo) : false,
         syncStatus: isConfigured ? 'pending' : 'local',
@@ -138,16 +166,8 @@ export function SurveyFormPage({ kind }: { kind: SurveyKind }) {
         navigate('/app/records');
         return;
       }
-      await db.drafts.delete(draftKey);
-      setValues({
-        collectorMember: activeMember,
-        instCode: rec.instCode,
-        division: rec.division,
-        district: rec.district,
-        date: rec.date || todayISO(),
-      });
-      setStepId(schema[0].id);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      // Automatically invoke the exact Reset function after new submission (keeps DM- default)
+      await resetForm(activeMember, false);
     } finally {
       setSaving(false);
     }
@@ -255,7 +275,7 @@ export function SurveyFormPage({ kind }: { kind: SurveyKind }) {
               <button type="button" className="btn btn-accent btn-sm" onClick={() => { haptics.tap(); setScanOpen(true); }}>
                 <Camera size={14} /> AI স্ক্যান
               </button>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={async () => { haptics.warning(); await db.drafts.delete(draftKey); setValues({ collectorMember: defaultMember, date: todayISO() }); toast.info('খসড়া রিসেট হয়েছে'); }}>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => resetForm(activeMember, true)}>
                 <RotateCcw size={14} /> রিসেট
               </button>
             </div>

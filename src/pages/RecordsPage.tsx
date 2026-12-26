@@ -20,6 +20,7 @@ import { useRecordSearch } from '../hooks/useRecordSearch';
 import { useSheetSync } from '../hooks/useSheetSync';
 import {
   exportCombinedXLSX,
+  exportJSONBackup,
   exportRecordsCSV,
   exportRecordsXLSX,
   parseExcelOrCSVFile,
@@ -47,16 +48,18 @@ export function RecordsPage() {
   const [deleteTarget, setDeleteTarget] = useState<SurveyRecord | null>(null);
   const [importing, setImporting] = useState(false);
 
-  const safeExport = (format: 'xlsx' | 'csv' | 'combined') => {
+  const safeExport = (format: 'xlsx' | 'csv' | 'combined' | 'json') => {
     const realTab = records.filter((r) => r.type === tab && !r.isDemo);
     const realAll = records.filter((r) => !r.isDemo);
-    const excludeDemo = format === 'combined' ? realAll.length > 0 : realTab.length > 0;
+    const excludeDemo = format === 'combined' || format === 'json' ? realAll.length > 0 : realTab.length > 0;
     if (!excludeDemo) {
       toast.info('কোনো আসল রেকর্ড নেই — ডেমো ডাটা সহ এক্সপোর্ট করা হচ্ছে।');
     }
     if (format === 'xlsx') exportRecordsXLSX(tab, records, excludeDemo);
     else if (format === 'csv') exportRecordsCSV(tab, records, excludeDemo);
+    else if (format === 'json') exportJSONBackup(excludeDemo ? realAll : records);
     else exportCombinedXLSX(records, excludeDemo);
+    haptics.success();
   };
 
   const handleImport = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -234,6 +237,9 @@ export function RecordsPage() {
             </button>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => safeExport('csv')}>
               <Download size={14} /> CSV
+            </button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => safeExport('json')}>
+              <Download size={14} /> JSON
             </button>
             <label className="btn btn-accent btn-sm" style={{ cursor: 'pointer' }}>
               <UploadCloud size={14} /> {importing ? 'ইমপোর্ট হচ্ছে…' : 'Excel ইমপোর্ট'}
