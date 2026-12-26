@@ -1,5 +1,5 @@
 /**
- * BMEPAP — Google Sheet real-time sync, update, presence & scan API (v6.2.0)
+ * BMEPAP — Google Sheet real-time sync, update, presence, scan & AI chat API (v6.4.0)
  * ---------------------------------------------------------------------------
  * সেটআপ (একবারই):
  *  1) একটি নতুন Google Sheet খুলুন → Extensions → Apps Script → এই পুরো ফাইল পেস্ট করুন।
