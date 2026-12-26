@@ -2,7 +2,9 @@
 
 **Bangladesh Madrasah Education Board Poor Academic Performance Research**
 
-Live Portal: [https://bmepap.netlify.app](https://bmepap.netlify.app)
+**Live Portals:**
+- Netlify: [https://bmepap.netlify.app](https://bmepap.netlify.app)
+- GitHub Pages: [https://kobir0.github.io/bmepap/](https://kobir0.github.io/bmepap/)
 
 A modern, offline-first research data collection and analytics platform built with **React 19**, **TypeScript**, **Vite**, **Dexie (IndexedDB)**, **Zustand**, **Recharts**, **Framer Motion**, and **Google Apps Script**.
 
