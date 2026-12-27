@@ -25,16 +25,23 @@ const TOOLTIP_STYLE = {
 
 function renderFormattedText(text: string): ReactNode {
   return text.split('\n').map((line, i) => {
-    const parts = line.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+    const parts = line.split(/(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`)/g);
     const rendered = parts.map((p, idx) => {
-      if (p.startsWith('**') && p.endsWith('**')) {
+      if (p.startsWith('**') && p.endsWith('**') && p.length > 4) {
         return (
           <strong key={idx} style={{ color: 'var(--text)', fontWeight: 700 }}>
             {p.slice(2, -2)}
           </strong>
         );
       }
-      if (p.startsWith('`') && p.endsWith('`')) {
+      if (p.startsWith('*') && p.endsWith('*') && p.length > 2) {
+        return (
+          <em key={idx} style={{ color: 'var(--text)', fontStyle: 'italic' }}>
+            {p.slice(1, -1)}
+          </em>
+        );
+      }
+      if (p.startsWith('`') && p.endsWith('`') && p.length > 2) {
         return (
           <code
             key={idx}
@@ -65,6 +72,7 @@ export function AIStudioPage() {
   const records = useAppStore((s) => s.records);
   const syncConfig = useAppStore((s) => s.syncConfig);
   const sessionName = useAppStore((s) => s.session?.operatorKey || s.session?.name || '');
+  const sessionRole = useAppStore((s) => s.session?.role || '');
 
   const [input, setInput] = useState('');
   const [deepThink, setDeepThink] = useState(false);
@@ -137,7 +145,7 @@ export function AIStudioPage() {
     if (!clean || thinking) return;
     haptics.tap();
 
-    const history: ChatTurn[] = messages.slice(-12).map((m) => ({
+    const history: ChatTurn[] = messages.slice(-14).map((m) => ({
       role: m.role === 'user' ? 'user' : 'model',
       text: m.role === 'user' ? m.text : m.report?.answer || m.text,
     }));
@@ -156,6 +164,8 @@ export function AIStudioPage() {
         history,
         syncConfig,
         deepThink,
+        userName: sessionName,
+        userRole: sessionRole,
         signal: ctl.signal,
       });
       if (ctl.signal.aborted) return;
@@ -198,13 +208,20 @@ export function AIStudioPage() {
       <div className="ai-studio-shell">
         {/* Minimal Gemini-Style Sub-Header */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 4px 10px' }}>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+          <div
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
+            title={
+              activeEngine === 'gemini-live'
+                ? 'Gemini Live সক্রিয় — আসল ডাটাবেজ সংযুক্ত'
+                : 'Local Semantic + Compositional AI সক্রিয় (Gemini Live চালু করতে Apps Script-এ Code.gs v6.5.0 ও GEMINI_API_KEY দিন)'
+            }
+          >
             <span
               className="dot"
               style={{ background: activeEngine === 'gemini-live' ? '#10B981' : 'var(--accent)', boxShadow: activeEngine === 'gemini-live' ? '0 0 8px #10B981' : 'none' }}
             />
             <span className="xs muted" style={{ fontWeight: 600 }}>
-              {activeEngine === 'gemini-live' ? 'Gemini Live' : 'Semantic AI'} · {records.length} ফরম
+              {activeEngine === 'gemini-live' ? 'Gemini Live' : 'Local AI'} · {records.length} ফরম
             </span>
           </div>
           {!isEmpty && (
@@ -358,7 +375,7 @@ export function AIStudioPage() {
                                 >
                                   <Brain size={12} style={{ color: 'var(--primary)' }} />
                                   চিন্তা প্রক্রিয়া
-                                  {m.report.elapsedMs ? ` · ${(m.report.elapsedMs / 1000).toFixed(1)}s` : ''}
+                                  {m.report.elapsedMs && m.report.elapsedMs >= 100 ? ` · ${(m.report.elapsedMs / 1000).toFixed(1)}s` : ''}
                                   {thoughtOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
                                 </button>
                                 <AnimatePresence>

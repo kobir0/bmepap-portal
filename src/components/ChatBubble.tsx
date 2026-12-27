@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Bot, Loader2, Maximize2, MessageSquareText, Send, Sparkles, X } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
-import { askHybridAI, QUICK_AI_PROMPTS, type AIInsightResponse, type ChatTurn } from '../services/aiEngine';
+import { askHybridAI, type AIInsightResponse, type ChatTurn } from '../services/aiEngine';
 import { haptics } from '../services/haptics';
 
 interface MiniMsg {
@@ -19,6 +19,7 @@ export function ChatBubble() {
   const records = useAppStore((s) => s.records);
   const syncConfig = useAppStore((s) => s.syncConfig);
   const role = useAppStore((s) => s.session?.role);
+  const userName = useAppStore((s) => s.session?.operatorKey || s.session?.name || '');
 
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
@@ -27,11 +28,11 @@ export function ChatBubble() {
     {
       id: 'init',
       role: 'bot',
-      text: 'হ্যালো! BMEPAP ডাটা, বোর্ড তুলনা বা রিপোর্ট নিয়ে কিছু জানতে জিজ্ঞেস করো।',
+      text: 'হ্যালো! BMEPAP ডাটা, বোর্ড তুলনা বা প্রজেক্টের যেকোনো প্রশ্ন করতে পারো।',
       report: {
         answer: '',
         highlights: [],
-        suggestions: QUICK_AI_PROMPTS.slice(0, 2),
+        suggestions: ['তুমি কি কি করতে পারো?', '৯ম শ্রেণির ফেল কত?'],
       },
     },
   ]);
@@ -49,7 +50,7 @@ export function ChatBubble() {
     haptics.tap();
     const history: ChatTurn[] = messages
       .filter((m) => m.id !== 'init')
-      .slice(-8)
+      .slice(-10)
       .map((m) => ({ role: m.role === 'user' ? 'user' : 'model', text: m.text }));
 
     setMessages((prev) => [...prev, { id: `u_${Date.now()}`, role: 'user', text: clean }]);
@@ -62,6 +63,8 @@ export function ChatBubble() {
         history,
         syncConfig,
         deepThink: false,
+        userName,
+        userRole: role,
       });
       setMessages((prev) => [...prev, { id: `b_${Date.now()}`, role: 'bot', text: report.answer, report }]);
       if (report.outOfScope) haptics.warning();

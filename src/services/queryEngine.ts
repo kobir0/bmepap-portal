@@ -439,7 +439,7 @@ export function parseQuery(raw: string): ParsedQuery {
   const asksPass = /পাস|\bpass|\bpash\b|\bpassed\b/.test(norm);
   const asksGpa = /\bgpa\b|জিপিএ|গড়\s*নম্বর|ফলাফল|রেজাল্ট|\bresult\b|\bfolafol\b/.test(norm);
   const asksList = /তালিকা|লিস্ট|\blist\b|কে\s*কে|কারা\s*কারা|রেকর্ডগুলো\s*দেখাও|\bshow\s*records\b/.test(norm);
-  const asksCount = /কতজন|কত\s*জন|কয়জন|কয়টা|কয়টি|কতটি|সংখ্যা|মোট\s*কত|কত\b|\bcount\b|\bhow\s*many\b|\btotal\b|\bkoyta\b|\bkoto\b/.test(norm);
+  const asksCount = /(কতজন|কত\s*জন|কয়জন|কয়টা|কয়টি|কতটি|কতগুলো|কতগুলা|সংখ্যা|মোট\s*কত|কত(?:\s|$)|\bcount\b|\bhow\s*many\b|\bnumber\s*of\b|\btotal\b|\bkoyta\b|\bkoyti\b|\bkoyjon\b|\bkotojon\b|\bkotogulo\b|\bkotogula\b|\bkoto\s*(?:ti|ta|jon)?\b)/i.test(norm);
 
   const matchedField = findMatchingField(norm);
 
@@ -459,7 +459,7 @@ export function parseQuery(raw: string): ParsedQuery {
     metric = 'gpa';
   } else if (hasQualifiedStatusFilter && asksCount && !groupBy) {
     metric = 'count';
-  } else if (matchedField && !/কতজন\s*শিক্ষার্থী|কয়টি\s*ফরম|কয়টা\s*ফরম/.test(norm)) {
+  } else if (matchedField && !/(কতজন|কয়টি|কয়টা|koyti|koyta|koyjon|kotojon)\s*(শিক্ষার্থী|শিক্ষক|ফরম|student|teacher|form|data)/i.test(norm)) {
     // Prefer dynamic field distribution when user asks about a specific survey variable (e.g., income, guide book, attendance, MPO, satisfaction)
     metric = 'field';
   } else if (/কঠিন\s*বিষয়|দুর্বল\s*বিষয়|বিষয়\s*সংকট/.test(norm)) {
@@ -1166,12 +1166,18 @@ export function runCompositionalQuery(
     };
   }
 
-  // 7) EXACT COUNT & BREAKDOWN (fixes "৯ম শ্রেণির শিক্ষার্থী কতজন?" and ANY filtered count!)
+  // 7) EXACT COUNT & BREAKDOWN (human-centric Bengali phrasing!)
   const gs = gpaStats(students);
   const pass = students.filter((r) => r.s_q6_status === 'পাস').length;
   const fail = students.filter((r) => r.s_q6_status === 'ফেল').length;
   const pfTotal = pass + fail;
-  const denom = parsed.filters.recordType === 'student' ? allRecords.filter((r) => r.type === 'student').length : parsed.filters.recordType === 'teacher' ? allRecords.filter((r) => r.type === 'teacher').length : allRecords.length;
+  const allStudentsCount = allRecords.filter((r) => r.type === 'student').length;
+  const allTeachersCount = allRecords.filter((r) => r.type === 'teacher').length;
+  const denom = parsed.filters.recordType === 'student' ? allStudentsCount : parsed.filters.recordType === 'teacher' ? allTeachersCount : allRecords.length;
+  const isUnfilteredTypeTotal =
+    (parsed.filters.recordType === 'student' && students.length === allStudentsCount && filterTags.length <= 1) ||
+    (parsed.filters.recordType === 'teacher' && teachers.length === allTeachersCount && filterTags.length <= 1) ||
+    (!parsed.filters.recordType && filtered.length === allRecords.length && filterTags.length === 0);
 
   let breakdownChart: AIChartSpec | undefined;
   if (!parsed.filters.groups.length && students.length >= 2) {
@@ -1206,19 +1212,31 @@ export function runCompositionalQuery(
 
   const lines: string[] = [];
   if (parsed.filters.recordType === 'student') {
-    lines.push(`**${scopeLabel}** মোট **${toBnNum(students.length)} জন** (সকল শিক্ষার্থীর **${pct(students.length, denom)}**)।`);
+    if (isUnfilteredTypeTotal) {
+      lines.push(`আমাদের ডাটাবেজে এখন মোট **${toBnNum(students.length)} জন শিক্ষার্থীর** তথ্য রয়েছে (মোট **${toBnNum(allRecords.length)}টি** রেকর্ডের **${pct(students.length, allRecords.length)}**)।`);
+    } else {
+      lines.push(`**${scopeLabel}** মিলিয়ে এখন মোট **${toBnNum(students.length)} জন** শিক্ষার্থী রয়েছে (সকল শিক্ষার্থীর **${pct(students.length, denom)}**)।`);
+    }
     if (pfTotal) {
-      lines.push(`\n• **পাস:** ${toBnNum(pass)} জন (${pct(pass, pfTotal)}) | **ফেল:** ${toBnNum(fail)} জন (${pct(fail, pfTotal)})\n• **গড় GPA:** ${toBnNum(gs.mean.toFixed(2))}`);
+      lines.push(`\n• এর মধ্যে **পাস করেছে ${toBnNum(pass)} জন** (${pct(pass, pfTotal)}) আর **ফেল করেছে ${toBnNum(fail)} জন** (${pct(fail, pfTotal)})।\n• **গড় GPA:** **${toBnNum(gs.mean.toFixed(2))}**।`);
     }
   } else if (parsed.filters.recordType === 'teacher') {
     const mpoYes = teachers.filter((r) => r.t_g1 === 'হ্যাঁ').length;
     const trained = teachers.filter((r) => r.t_g13 === 'হ্যাঁ').length;
-    lines.push(`**${scopeLabel}** মোট **${toBnNum(teachers.length)} জন** (সকল শিক্ষকের **${pct(teachers.length, denom)}**)।`);
-    lines.push(`\n• **MPO-ভুক্ত:** ${toBnNum(mpoYes)} জন | **প্রশিক্ষণপ্রাপ্ত:** ${toBnNum(trained)} জন`);
+    if (isUnfilteredTypeTotal) {
+      lines.push(`আমাদের ডাটাবেজে এখন মোট **${toBnNum(teachers.length)} জন শিক্ষকের** তথ্য রয়েছে (মোট **${toBnNum(allRecords.length)}টি** রেকর্ডের **${pct(teachers.length, allRecords.length)}**)।`);
+    } else {
+      lines.push(`**${scopeLabel}** মিলিয়ে এখন মোট **${toBnNum(teachers.length)} জন** শিক্ষক রয়েছে (সকল শিক্ষকের **${pct(teachers.length, denom)}**)।`);
+    }
+    lines.push(`\n• এর মধ্যে **MPO-ভুক্ত ${toBnNum(mpoYes)} জন** এবং **প্রশিক্ষণপ্রাপ্ত ${toBnNum(trained)} জন**।`);
   } else {
-    lines.push(`**${scopeLabel}** শর্তে মোট **${toBnNum(filtered.length)}টি** ফরম আছে (**${pct(filtered.length, denom)}**)।`);
-    lines.push(`\n• **শিক্ষার্থী:** ${toBnNum(students.length)} জন | **শিক্ষক:** ${toBnNum(teachers.length)} জন`);
-    if (pfTotal) lines.push(`• **গড় GPA:** ${toBnNum(gs.mean.toFixed(2))} | **পাস:** ${toBnNum(pass)} | **ফেল:** ${toBnNum(fail)}`);
+    if (isUnfilteredTypeTotal) {
+      lines.push(`আমাদের ডাটাবেজে এখন মোট **${toBnNum(filtered.length)}টি ফরম** জমা আছে।`);
+    } else {
+      lines.push(`**${scopeLabel}** শর্তে মোট **${toBnNum(filtered.length)}টি** ফরম পাওয়া গেছে (সকল রেকর্ডের **${pct(filtered.length, denom)}**)।`);
+    }
+    lines.push(`\n• **শিক্ষার্থী:** **${toBnNum(students.length)} জন** | **শিক্ষক:** **${toBnNum(teachers.length)} জন**`);
+    if (pfTotal) lines.push(`• **গড় GPA:** **${toBnNum(gs.mean.toFixed(2))}** | **পাস:** ${toBnNum(pass)} জন | **ফেল:** ${toBnNum(fail)} জন`);
   }
 
   return {
@@ -1227,14 +1245,17 @@ export function runCompositionalQuery(
     thoughtSummary: thoughtLines.join('\n'),
     answer: lines.join('\n'),
     highlights: [
-      { label: 'মোট ম্যাচ', value: `${toBnNum(filtered.length)}টি` },
+      { label: parsed.filters.recordType === 'student' ? 'শিক্ষার্থী' : parsed.filters.recordType === 'teacher' ? 'শিক্ষক' : 'মোট রেকর্ড', value: `${toBnNum(filtered.length)}${parsed.filters.recordType ? ' জন' : 'টি'}` },
       ...(parsed.filters.recordType !== 'teacher' && pfTotal
         ? [
             { label: 'পাস / ফেল', value: `${toBnNum(pass)} / ${toBnNum(fail)}` },
             { label: 'গড় GPA', value: toBnNum(gs.mean.toFixed(2)) },
           ]
         : [{ label: 'শিক্ষক', value: `${toBnNum(teachers.length)} জন` }]),
-      { label: 'মোটের অংশ', value: pct(filtered.length, denom) },
+      {
+        label: isUnfilteredTypeTotal ? 'মোট ডাটার অংশ' : 'ফিল্টারের অংশ',
+        value: isUnfilteredTypeTotal ? pct(filtered.length, allRecords.length) : pct(filtered.length, denom),
+      },
     ],
     chart: breakdownChart,
     suggestions: makeSuggestions(parsed),
